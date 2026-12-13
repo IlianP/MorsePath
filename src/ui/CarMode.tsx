@@ -27,8 +27,8 @@ const tr = strings({
     'You hear a tone and answer out loud: the letter, or a word that starts with it, for example “Alpha” for A. The app tells you whether you were right. There is nothing to tap and nothing to key.',
   ],
   introCommands: [
-    'Sag „nochmal“, „weiß nicht“ oder „stopp“, wenn du etwas brauchst.',
-    'Say “again”, “don’t know” or “stop” whenever you need to.',
+    'Sag „nochmal“, „langsamer“, „weiß nicht“ oder „stopp“, wenn du etwas brauchst.',
+    'Say “again”, “slower”, “don’t know” or “stop” whenever you need to.',
   ],
   introNet: [
     'Die Spracherkennung läuft, wenn dein Gerät es kann, direkt darauf, sonst über deinen Browser mit Internet. Beim ersten Mal fragt der Browser nach dem Mikrofon.',
@@ -175,7 +175,7 @@ interface Summary {
 interface Ctl {
   aborted: boolean;
   cancels: Set<() => void>;
-  override: 'repeat' | 'skip' | 'stop' | null;
+  override: 'repeat' | 'slower' | 'skip' | 'stop' | null;
   listenCancel: (() => void) | null;
 }
 
@@ -223,9 +223,11 @@ export function CarMode(props: CarProps) {
           res();
         });
       });
-    const play = (text: string) =>
+    // Langsam: Zeichen etwas gedehnt, die Pausen zwischen den Zeichen deutlich länger.
+    const play = (text: string, slow = false) =>
       new Promise<void>((res) => {
-        const stop = playTokens(tokenize(text, L), pace(s.charWpm, s.effWpm), { onDone: res });
+        const p = slow ? pace(Math.max(8, Math.round(s.charWpm * 0.75)), Math.max(3, Math.min(s.effWpm, s.charWpm) * 0.45)) : pace(s.charWpm, s.effWpm);
+        const stop = playTokens(tokenize(text, L), p, { onDone: res });
         c.cancels.add(() => {
           stop();
           res();
@@ -307,9 +309,11 @@ export function CarMode(props: CarProps) {
       let heardShown: string | null = null;
       let answered: string | null = null;
       let silent = 0;
+      // Einmal „langsamer“ gesagt, bleibt diese Aufgabe langsam.
+      let slow = false;
       for (;;) {
         setView({ ...base, phase: 'playing' });
-        await play(item.text);
+        await play(item.text, slow);
         if (c.aborted) break;
         setView({ ...base, phase: 'listening' });
         const h = await hear();
@@ -331,6 +335,10 @@ export function CarMode(props: CarProps) {
           spokenStop = byVoice;
           c.aborted = true;
           break;
+        }
+        if (cmd === 'slower') {
+          slow = true;
+          continue;
         }
         if (cmd === 'repeat') continue;
         if (cmd === 'skip') {

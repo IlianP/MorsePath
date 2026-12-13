@@ -68,6 +68,18 @@ describe('Sprachbefehle', () => {
     expect(interpretCommand(['again'], 'en')).toBe('repeat');
     expect(interpretCommand(["I don't know"], 'en')).toBe('skip');
   });
+
+  it('verstehen Zusätze und „langsamer“', () => {
+    expect(interpretCommand(['noch mal langsamer'], 'de')).toBe('slower');
+    expect(interpretCommand(['langsamer'], 'de')).toBe('slower');
+    expect(interpretCommand(['bitte langsamer'], 'de')).toBe('slower');
+    expect(interpretCommand(['nochmal bitte'], 'de')).toBe('repeat');
+    expect(interpretCommand(['noch mal hören'], 'de')).toBe('repeat');
+    expect(interpretCommand(['again slower please'], 'en')).toBe('slower');
+    // Ein Antwortwort bleibt eine Antwort.
+    expect(interpretCommand(['langsam Ludwig'], 'de')).toBeNull();
+    expect(interpretCommand(['das tat gut'], 'de')).toBeNull();
+  });
 });
 
 describe('Wortaufgaben', () => {

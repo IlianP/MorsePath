@@ -229,28 +229,50 @@ function letterName(text: string, lang: Lang): string | null {
   return null;
 }
 
-export type Command = 'repeat' | 'skip' | 'stop';
+export type Command = 'repeat' | 'slower' | 'skip' | 'stop';
 
 const COMMANDS: Record<Lang, Record<Command, string[]>> = {
   de: {
+    slower: ['langsamer', 'langsam', 'bitte langsamer', 'zu schnell', 'das war zu schnell'],
     repeat: ['wiederholen', 'wiederhole', 'bitte wiederholen', 'nochmal', 'nochmals', 'noch mal', 'noch einmal'],
     skip: ['weiß nicht', 'weiss nicht', 'keine ahnung', 'lösung', 'überspringen', 'weiter', 'tipp', 'ich weiß es nicht'],
     stop: ['stopp', 'stop', 'aufhören', 'beenden', 'schluss', 'abbrechen'],
   },
   en: {
+    slower: ['slower', 'slow', 'slowly', 'more slowly', 'too fast', 'that was too fast'],
     repeat: ['repeat', 'again', 'one more time', 'once more', 'replay', 'say again'],
     skip: ['dont know', 'i dont know', 'solution', 'skip', 'next', 'answer', 'hint', 'no idea'],
     stop: ['stop', 'quit', 'finish', 'end session', 'cancel', 'enough'],
   },
 };
 
-/** Sprachbefehle gelten nur, wenn sie die ganze Antwort sind, nicht als Teil eines Wortes. */
+/** Höflichkeiten und Zusätze, die an einem Befehl hängen dürfen („nochmal bitte“, „noch mal hören“). */
+const COMMAND_EXTRAS: Record<Lang, string[]> = {
+  de: ['bitte', 'mal', 'hören', 'abspielen', 'spielen', 'den', 'ton', 'das', 'wort'],
+  en: ['please', 'play', 'it', 'that', 'the', 'tone', 'word'],
+};
+const SLOW_WORDS: Record<Lang, string[]> = { de: ['langsamer', 'langsam'], en: ['slower', 'slow', 'slowly'] };
+
+/**
+ * Sprachbefehle gelten nur, wenn sie die ganze Antwort sind, nicht als Teil eines Wortes. Erlaubt sind
+ * Zusätze wie „bitte“; mit „langsamer“ wird aus dem Wiederholen ein langsameres Wiederholen.
+ */
 export function interpretCommand(alts: string[], lang: Lang): Command | null {
   for (const a of alts) {
-    const text = words(a).join(' ');
-    for (const cmd of ['stop', 'repeat', 'skip'] as const) {
-      if (COMMANDS[lang][cmd].some((p) => text === words(p).join(' '))) return cmd;
+    const tokens = words(a);
+    const slow = tokens.some((t) => SLOW_WORDS[lang].includes(t));
+    const core = tokens.filter((t) => !SLOW_WORDS[lang].includes(t));
+    // Zusätze dürfen vorn und hinten stehen; jede Zwischenstufe zählt („noch mal hören“ → „noch mal“).
+    const variants = [tokens.join(' '), core.join(' ')];
+    let rest = core;
+    while (rest.length > 1 && COMMAND_EXTRAS[lang].includes(rest[0])) variants.push((rest = rest.slice(1)).join(' '));
+    while (rest.length > 1 && COMMAND_EXTRAS[lang].includes(rest[rest.length - 1])) variants.push((rest = rest.slice(0, -1)).join(' '));
+    for (const cmd of ['stop', 'slower', 'repeat', 'skip'] as const) {
+      const hit = COMMANDS[lang][cmd].some((p) => variants.includes(words(p).join(' ')));
+      if (hit) return cmd === 'repeat' && slow ? 'slower' : cmd;
     }
+    // Nur Zusätze und „langsamer“ („bitte langsamer“, „mal langsamer“).
+    if (slow && core.every((t) => COMMAND_EXTRAS[lang].includes(t))) return 'slower';
   }
   return null;
 }
@@ -325,7 +347,7 @@ export function spoken(ch: string, lang: Lang): string {
 /** Hilfswörter für die Erkennung auf dem Gerät: Buchstabierwörter und Befehle, die sonst oft verhört werden. */
 export function phraseHints(lang: Lang): [string, number][] {
   const out: [string, number][] = Object.values(SPELL[lang]).map((w) => [w, 5]);
-  const cmds = lang === 'de' ? ['nochmal', 'weiß nicht', 'stopp'] : ['again', "don't know", 'stop'];
+  const cmds = lang === 'de' ? ['nochmal', 'langsamer', 'weiß nicht', 'stopp'] : ['again', 'slower', "don't know", 'stop'];
   for (const c of cmds) out.push([c, 4]);
   return out;
 }
