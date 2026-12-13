@@ -1,5 +1,5 @@
 /**
- * Automodus: Üben ohne Tippen und ohne Tasten. Die App spielt einen Ton, man antwortet laut
+ * Automodus: Üben ohne Tippen und ohne Tasten. Die App spielt eine Tonfolge, man antwortet laut
  * (Buchstabe oder ein Wort dazu), und die App sagt, ob es stimmt.
  */
 
@@ -23,8 +23,8 @@ const tr = strings({
   title: ['Automodus', 'Car mode'],
   close: ['Beenden', 'End'],
   introText: [
-    'Du hörst einen Ton und antwortest laut: den Buchstaben oder ein Wort, das damit beginnt, zum Beispiel „Anton“ für A. Die App sagt dir, ob es stimmt. Es gibt nichts zu tippen und nichts zu tasten.',
-    'You hear a tone and answer out loud: the letter, or a word that starts with it, for example “Alpha” for A. The app tells you whether you were right. There is nothing to tap and nothing to key.',
+    'Du hörst eine Tonfolge und antwortest laut: den Buchstaben oder ein Wort, das damit beginnt, zum Beispiel „Anton“ für A. Die App sagt dir, ob es stimmt. Es gibt nichts zu tippen und nichts zu tasten.',
+    'You hear a sequence of tones and answer out loud: the letter, or a word that starts with it, for example “Alpha” for A. The app tells you whether you were right. There is nothing to tap and nothing to key.',
   ],
   introCommands: [
     'Sag „nochmal“, „langsamer“, „weiß nicht“ oder „stopp“, wenn du etwas brauchst.',
@@ -38,9 +38,10 @@ const tr = strings({
   spellTitle: ['Buchstabierwörter', 'Spelling words'],
   items: ['{n} Aufgaben', '{n} items'],
   of: ['{i} von {n}', '{i} of {n}'],
-  playing: ['Ich spiele den Ton', 'Playing the tone'],
+  playing: ['Ich spiele die Tonfolge', 'Playing the tones'],
   listening: ['Jetzt sprechen', 'Speak now'],
   micWait: ['Mikrofon startet …', 'Starting microphone …'],
+  sayNext: ['Weiter.', 'Next.'],
   sayUnclear: ['Das habe ich nicht verstanden. Nochmal.', 'I did not catch that. Once more.'],
   listeningHint: ['Sag den Buchstaben oder ein Wort dazu.', 'Say the letter or a word with it.'],
   teaching: ['Neu: das hörst du jetzt', 'New: listen to this one'],
@@ -78,8 +79,8 @@ const tr = strings({
   done: ['Fertig', 'Done'],
   // Gesprochen
   sayStart: [
-    'Los geht’s. Du hörst einen Ton. Sag den Buchstaben oder ein Wort dazu, zum Beispiel Anton für A.',
-    'Here we go. You will hear a tone. Say the letter or a word with it, for example Alpha for A.',
+    'Los geht’s. Du hörst eine Tonfolge. Sag den Buchstaben oder ein Wort dazu, zum Beispiel Anton für A.',
+    'Here we go. You will hear a sequence of tones. Say the letter or a word with it, for example Alpha for A.',
   ],
   sayAgain: ['Nochmal.', 'Once more.'],
   sayOk1: ['Richtig.', 'Correct.'],
@@ -242,6 +243,14 @@ export function CarMode(props: CarProps) {
       await sp.promise;
       if (!c.aborted) await sleep(SETTLE_MS);
     };
+    // Nach einer vorgespielten Lösung: deutliche Pause und ein gesprochenes „Weiter“, damit klar ist,
+    // wo die Wiederholung endet und die nächste Aufgabe beginnt.
+    const handover = async () => {
+      await sleep(900);
+      if (c.aborted) return;
+      await say(tr('sayNext'));
+      if (!c.aborted) await sleep(400);
+    };
     const hints = phraseHints(L);
     const hear = async () => {
       await sleep(SETTLE_MS);
@@ -301,7 +310,7 @@ export function CarMode(props: CarProps) {
         if (c.aborted) break;
         await play(item.ch);
         if (c.aborted) break;
-        await sleep(500);
+        await handover();
         continue;
       }
 
@@ -401,6 +410,7 @@ export function CarMode(props: CarProps) {
       }
 
       setView({ ...base, phase: 'feedback', shown: item.text, verdict, heard: heardShown });
+      let replayed = false;
       if (verdict === 'ok') {
         await say(tr((['sayOk1', 'sayOk2', 'sayOk3'] as const)[i % 3]));
       } else {
@@ -408,6 +418,7 @@ export function CarMode(props: CarProps) {
         await say(tr(verdict === 'skip' ? 'saySkip' : 'sayBad', { x }));
         if (c.aborted) break;
         await play(item.text);
+        replayed = true;
         if (!item.again) {
           // Ein verpatzter Ton kommt in ein paar Aufgaben noch einmal.
           items.splice(Math.min(i + 4, items.length), 0, { ...item, again: true });
@@ -415,7 +426,8 @@ export function CarMode(props: CarProps) {
         }
       }
       if (c.aborted) break;
-      await sleep(350);
+      if (replayed) await handover();
+      else await sleep(700);
     }
 
     finished = !c.aborted;

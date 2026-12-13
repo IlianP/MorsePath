@@ -304,6 +304,25 @@ const fold = (s: string) =>
     .replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss')
     .replace(/[^a-z0-9]/g, '');
 
+/**
+ * Grobe Lautschrift für den Vergleich gehörter Wörter: Dehnungen, Doppelbuchstaben und gleich klingende
+ * Schreibweisen fallen zusammen (Meer/mehr, Wahl/Wal, Stadt/statt, viel/fiel).
+ */
+export function sounds(word: string): string {
+  return word
+    .toLowerCase()
+    .replace(/ß/g, 'ss')
+    .replace(/ä/g, 'e').replace(/ö/g, 'o').replace(/ü/g, 'u')
+    .replace(/[^a-z0-9]/g, '')
+    .replace(/sch/g, 'S').replace(/ch/g, 'C')
+    .replace(/ph/g, 'f').replace(/v/g, 'f').replace(/th/g, 't').replace(/dt/g, 't')
+    .replace(/ck/g, 'k').replace(/c/g, 'k').replace(/qu/g, 'kw').replace(/tz/g, 'z').replace(/y/g, 'i')
+    .replace(/ie/g, 'i').replace(/ai/g, 'ei')
+    .replace(/([aeiou])h/g, '$1')
+    .replace(/(.)\1+/g, '$1')
+    .replace(/d$/, 't').replace(/b$/, 'p').replace(/g$/, 'k');
+}
+
 export interface WordResult {
   ok: boolean;
   /** Was gehört wurde, in Großbuchstaben, für die Rückmeldung */
@@ -328,7 +347,14 @@ export function interpretWord(alts: string[], target: string, lang: Lang): WordR
     if (!got) continue;
     heard ??= digitsTarget ? got : a.trim().toUpperCase();
     if (got === want) return { ok: true, heard };
-    if (!digitsTarget && want.length >= 5 && editDistance(got, want) <= 1) return { ok: true, heard };
+    if (digitsTarget) continue;
+    if (want.length >= 5 && editDistance(got, want) <= 1) return { ok: true, heard };
+    // Gleich klingende Schreibweisen („mehr“ für Meer, „Wal“ für Wahl).
+    const pw = sounds(want);
+    const pg = sounds(got);
+    if (pw.length >= 2 && (pg === pw || (pw.length >= 5 && editDistance(pg, pw) <= 1))) return { ok: true, heard };
+    // Die Erkennung hängt gern eine Endung an („rasende“ für Rasen).
+    if (want.length >= 4 && got.startsWith(want) && got.length - want.length <= 2) return { ok: true, heard };
   }
   return { ok: false, heard };
 }

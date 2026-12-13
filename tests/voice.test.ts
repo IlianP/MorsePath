@@ -139,6 +139,18 @@ describe('Verhörer und ganze Sätze', () => {
     expect(judgeChar(['em'], 'N', 'de', new Set(['N', 'A'])).ok).toBe(true);
   });
 
+  it('nimmt gleich klingende Wörter und angehängte Endungen an', () => {
+    expect(interpretWord(['mehr'], 'MEER', 'de').ok).toBe(true);
+    expect(interpretWord(['Wal'], 'WAHL', 'de').ok).toBe(true);
+    expect(interpretWord(['statt'], 'STADT', 'de').ok).toBe(true);
+    expect(interpretWord(['rasende'], 'RASEN', 'de').ok).toBe(true);
+    expect(interpretWord(['das Meer'], 'MEER', 'de').ok).toBe(true);
+    // Andere Wörter bleiben falsch.
+    expect(interpretWord(['Mai'], 'MEER', 'de').ok).toBe(false);
+    expect(interpretWord(['Rose'], 'RASEN', 'de').ok).toBe(false);
+    expect(interpretWord(['Tee'], 'TAT', 'de').ok).toBe(false);
+  });
+
   it('erkennt Wörter auch in kurzen Sätzen', () => {
     expect(interpretWord(['das Wort Hallo'], 'HALLO', 'de').ok).toBe(true);
     expect(interpretWord(['Tee'], 'TEE', 'de').ok).toBe(true);
