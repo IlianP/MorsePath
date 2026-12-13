@@ -49,6 +49,8 @@ const tr = strings({
     'Heard: dot {dit} s, dash {dah} s. When keying, proportion is what counts: the limit adapts to your pace, and a tone clearly longer than your dots is a dash. After {gap} s of silence your character is done. Further left gives you more time.',
   ],
   aids: ['Hilfen', 'Aids'],
+  sounds: ['Geräusche', 'Sound effects'],
+  soundsHint: ['Ein kurzer Klang für richtig, falsch und eine geschaffte Lektion.', 'A short sound for right, wrong and a finished lesson.'],
   vibrate: ['Vibration', 'Vibration'],
   vibrateHint: ['Das Telefon vibriert im Takt der Töne.', 'The phone vibrates in time with the tones.'],
   mnemonics: ['Merkwörter', 'Mnemonics'],
@@ -253,6 +255,7 @@ function Body() {
         {s.mnemonics && hasRouteMnemonics(s.lang) && (
           <Toggle label={tr('routeMn')} hint={tr('routeMnHint')} checked={s.routeMnemonics} onChange={(v) => setSetting('routeMnemonics', v)} />
         )}
+        <Toggle label={tr('sounds')} hint={tr('soundsHint')} checked={s.sounds} onChange={(v) => setSetting('sounds', v)} />
         {canVibrate && (
           <Toggle label={tr('vibrate')} hint={tr('vibrateHint')} checked={s.vibrate} onChange={(v) => setSetting('vibrate', v)} />
         )}

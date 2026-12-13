@@ -124,6 +124,11 @@ class Engine {
     this.keyGain.gain.setTargetAtTime(0, t, 0.003);
   }
 
+  /** Ausgang für zusätzliche Klänge; null, solange kein Ton läuft. */
+  output(): { ctx: AudioContext; master: GainNode } | null {
+    return this.running() && this.ctx && this.master ? { ctx: this.ctx, master: this.master } : null;
+  }
+
   /** Kurzer Ton fester Länge (für die Zwei-Tasten-Eingabe). */
   blip(dur: number): void {
     void this.ready().then(() => {
@@ -137,6 +142,50 @@ class Engine {
       g.linearRampToValueAtTime(0, t + dur);
     });
   }
+}
+
+export type Fx = 'ok' | 'bad' | 'done';
+
+/** Noten der Effekte: [Frequenz in Hz, Beginn in s, Ausklingzeit in s]. */
+const FX: Record<Fx, { wave: OscillatorType; level: number; notes: [number, number, number][] }> = {
+  // Kasse: zwei helle Glockentöne kurz nacheinander.
+  ok: { wave: 'sine', level: 0.5, notes: [[1318.5, 0, 0.16], [1975.5, 0.075, 0.42]] },
+  // Dumpfer Doppelton abwärts, deutlich tiefer als der Morseton.
+  bad: { wave: 'triangle', level: 0.55, notes: [[207.7, 0, 0.16], [155.6, 0.14, 0.3]] },
+  // Lektion geschafft: kleiner Dreiklang aufwärts.
+  done: { wave: 'sine', level: 0.45, notes: [[784, 0, 0.2], [987.8, 0.11, 0.2], [1174.7, 0.22, 0.2], [1568, 0.33, 0.6]] },
+};
+
+/** Kurzes Geräusch für richtig, falsch und geschafft. Eigene Oszillatoren, unabhängig vom Morseton. */
+export function playFx(kind: Fx): void {
+  void audio.ready().then(() => {
+    const out = audio.output();
+    if (!out) return;
+    const { ctx, master } = out;
+    const fx = FX[kind];
+    const t0 = ctx.currentTime + 0.01;
+    for (const [freq, at, decay] of fx.notes) {
+      const g = ctx.createGain();
+      g.connect(master);
+      const start = t0 + at;
+      g.gain.setValueAtTime(0, start);
+      g.gain.linearRampToValueAtTime(fx.level, start + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0008, start + decay);
+      // Ein leiser Oberton macht aus dem Sinus eine Glocke.
+      for (const [mult, part] of [[1, 1], [2.76, 0.28]] as const) {
+        if (fx.wave !== 'sine' && mult !== 1) continue;
+        const o = ctx.createOscillator();
+        const pg = ctx.createGain();
+        o.type = fx.wave;
+        o.frequency.value = freq * mult;
+        pg.gain.value = part;
+        o.connect(pg);
+        pg.connect(g);
+        o.start(start);
+        o.stop(start + decay + 0.05);
+      }
+    }
+  });
 }
 
 export const audio = new Engine();

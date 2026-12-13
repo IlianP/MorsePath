@@ -5,7 +5,7 @@ import { createPortal } from 'preact/compat';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import '../styles/lesson.css';
-import { audio } from '../core/audio';
+import { audio, playFx, type Fx } from '../core/audio';
 import { stepChars, type DrillStep, type Step } from '../core/course';
 import { mnemonic } from '../core/mnemonics';
 import { CODE, decode, depthFor, didah, isLetter, prefixes, type Lang, type Token } from '../core/morse';
@@ -485,6 +485,11 @@ function useFocusWhen<T extends HTMLElement>(when: boolean) {
   return ref;
 }
 
+/** Geräusch zur Rückmeldung, wenn in den Einstellungen eingeschaltet. */
+const fx = (kind: Fx) => {
+  if (settings.value.sounds) playFx(kind);
+};
+
 const symName = (s: string) => (s === '-' ? tr('dah') : tr('dit'));
 
 /** Ein Satz dazu, worin sich zwei Zeichen im Klang unterscheiden. */
@@ -698,6 +703,8 @@ function RxChar({ step, lang, pool, onDone }: DrillProps) {
     setChosen(c);
     player.stop();
     setPhase(ok ? 'ok' : 'wrong');
+    fx(ok ? 'ok' : 'bad');
+    fx(ok ? 'ok' : 'bad');
     if (ok) {
       announce(tr('rightIs', { ch: charName(ch) }));
       later(900, () => onDone({ ok: true, counted: true }));
@@ -811,10 +818,12 @@ function RxWord({ step, lang, pool, onDone }: DrillProps) {
     player.stop();
     if (right === chars.length) {
       setPhase('ok');
+      fx('ok');
       announce(tr('wordRight', { word: step.text }));
       later(1000, () => onDone({ ok: true, counted: true }));
     } else {
       setPhase('wrong');
+      fx('bad');
       announce(`${tr('notQuite')}. ${tr('wordWas', { word: step.text })}. ${lettersRight(right, chars.length)}`);
     }
     return pairs;
@@ -949,11 +958,13 @@ function TxChar({ step, lang, onDone }: DrillProps) {
         const tip = settings.value.keyMode === 'straight' ? ratioTip(marks) : null;
         setOkTip(tip);
         setPhase('ok');
+        fx('ok');
         announce(tip ? `${tr('txOk')}. ${tip}` : tr('txOk'));
         if (!tip) later(900, () => onDone(result()));
       } else {
         setMiss({ seq, marks });
         setPhase('wrong');
+        fx('bad');
         const sent = sentName(seq, lang);
         announce(`${tr('notQuite')}. ${tr('wanted')}: ${charName(ch)}. ${tr('sent')}: ${sent ? charName(sent) : tr('noChar')}.`);
       }
@@ -1251,6 +1262,7 @@ function Intro({ ch, lang, onDone }: { ch: string; lang: Lang; onDone: (r: StepR
         setSlip(null);
         setMiss(null);
         setPhase('ok');
+        fx('ok');
         announce(tr('right'));
         later(900, () => onDone({ ok: true }));
         return;
@@ -1812,6 +1824,7 @@ export function LessonRunner(props: RunnerProps) {
     }
     const acc = t.total ? t.right / t.total : 1;
     const stars = kind === 'lesson' && lessonId ? completeLesson(lessonId, acc) : 0;
+    fx('done');
     setSummary({
       kind,
       basics: t.total === 0 && t.chars.length === 0,

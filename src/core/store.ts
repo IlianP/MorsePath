@@ -23,6 +23,8 @@ export interface Settings {
   keyWpm: number;
   keyMode: 'straight' | 'paddles';
   vibrate: boolean;
+  /** Geräusche für richtig, falsch und geschafft */
+  sounds: boolean;
   mnemonics: boolean;
   /** Merkwörter von innen nach außen (beginnen mit E oder T) */
   routeMnemonics: boolean;
@@ -79,6 +81,7 @@ export function defaultSettings(): Settings {
     keyWpm: 8,
     keyMode: 'straight',
     vibrate: false,
+    sounds: true,
     mnemonics: true,
     routeMnemonics: false,
     voice: false,
@@ -107,6 +110,7 @@ export function cleanSettings(raw: unknown): Settings {
     keyWpm: Math.round(numIn(raw.keyWpm, 5, 20, d.keyWpm)),
     keyMode: raw.keyMode === 'paddles' ? 'paddles' : 'straight',
     vibrate: raw.vibrate === true,
+    sounds: raw.sounds !== false,
     mnemonics: raw.mnemonics !== false,
     routeMnemonics: raw.routeMnemonics === true,
     voice: raw.voice === true,

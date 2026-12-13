@@ -95,7 +95,7 @@ describe('Lernstand', () => {
 describe('Einstellungen', () => {
   it('haben sinnvolle Vorgaben', () => {
     expect(defaultSettings()).toMatchObject({
-      freq: 620, volume: 0.8, charWpm: 15, effWpm: 7, keyWpm: 8, keyMode: 'straight', vibrate: false, mnemonics: true, routeMnemonics: false, voice: false,
+      freq: 620, volume: 0.8, charWpm: 15, effWpm: 7, keyWpm: 8, keyMode: 'straight', vibrate: false, mnemonics: true, routeMnemonics: false, voice: false, sounds: true,
     });
     expect(['de', 'en']).toContain(defaultSettings().lang);
   });
