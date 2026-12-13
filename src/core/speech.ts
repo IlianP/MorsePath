@@ -15,6 +15,8 @@ interface Rec {
   onresult: ((e: RecEvent) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
+  onaudiostart?: (() => void) | null;
+  onspeechstart?: (() => void) | null;
   start(): void;
   stop(): void;
   abort(): void;
@@ -41,6 +43,27 @@ export interface Heard {
   error?: string;
   /** true: Erkennung lief auf dem Gerät, false: über den Dienst des Browsers */
   local?: boolean;
+  /** Millisekunden vom Start bis das Mikrofon wirklich offen war */
+  micMs?: number;
+  /** Der Browser hat Sprache bemerkt (auch wenn kein Text daraus wurde) */
+  speech?: boolean;
+  /** Der Text ist nur ein Zwischenstand: Die Erkennung endete, bevor sie ihn bestätigt hat */
+  interim?: boolean;
+  /** Wie oft neu gestartet wurde, weil der Browser das Zuhören von sich aus beendet hat */
+  restarts?: number;
+  /** Gesamtdauer des Zuhörens in Millisekunden */
+  ms?: number;
+}
+
+export interface ListenOptions {
+  /** So lange wird auf den Beginn einer Antwort gewartet, gezählt ab offenem Mikrofon */
+  waitMs?: number;
+  /** So lange darf eine begonnene Antwort dauern */
+  speakMs?: number;
+  hints?: [string, number][];
+  /** Das Mikrofon ist offen: erst jetzt lohnt es sich zu sprechen */
+  onReady?: () => void;
+  onSpeech?: () => void;
 }
 
 export interface Listening {
@@ -83,33 +106,58 @@ async function prepareLocal(Ctor: RecCtor, rec: Rec, lang: Lang, hints: [string,
   }
 }
 
-/** Hört einmal zu, bis zu einer Antwort oder bis timeoutMs vergangen sind. */
-export function listen(lang: Lang, timeoutMs = 7000, hints: [string, number][] = []): Listening {
+/**
+ * Hört zu, bis eine Antwort da ist. Gewartet wird ab dem Moment, in dem das Mikrofon wirklich offen ist
+ * (über Bluetooth dauert das spürbar). Wer schon spricht, wird nicht abgeschnitten. Beendet der Browser das
+ * Zuhören vorzeitig wegen Stille, startet es neu, bis die Wartezeit um ist.
+ */
+export function listen(lang: Lang, opts: ListenOptions = {}): Listening {
+  const { waitMs = 10000, speakMs = 8000, hints = [] } = opts;
   let cancelled = false;
   let current: Rec | null = null;
+  let announced = false;
+  type Attempt = Heard & { localFailed?: boolean; listened: number };
 
-  const attempt = (tryLocal: boolean) =>
-    new Promise<Heard & { localFailed?: boolean }>((resolve) => {
+  const attempt = (tryLocal: boolean, budget: number) =>
+    new Promise<Attempt>((resolve) => {
       const Ctor = recCtor();
       if (!Ctor) {
-        resolve({ alts: [], error: 'unsupported' });
+        resolve({ alts: [], error: 'unsupported', listened: 0 });
         return;
       }
       let alts: string[] = [];
+      let interim = '';
       let error: string | undefined;
       let usedLocal = false;
       let done = false;
       let timer = 0;
+      let readyTimer = 0;
+      let readyAt = 0;
+      let micMs: number | undefined;
+      let speech = false;
+      const t0 = performance.now();
       const finish = () => {
         if (done) return;
         done = true;
         window.clearTimeout(timer);
-        if (cancelled) return resolve({ alts: [] });
+        window.clearTimeout(readyTimer);
+        const listened = readyAt ? performance.now() - readyAt : 0;
+        if (cancelled) return resolve({ alts: [], listened });
         // Fehler der lokalen Erkennung, bevor etwas gehört wurde: einmal online wiederholen.
         const localFailed =
           usedLocal && !alts.length && (error === 'language-not-supported' || error === 'service-not-allowed' || error === 'phrases-not-supported');
         if (localFailed) localOff.add(lang);
-        resolve({ alts, error: localFailed ? undefined : error, localFailed, local: usedLocal });
+        const onlyInterim = !alts.length && !!interim;
+        resolve({
+          alts: onlyInterim ? [interim] : alts,
+          error: localFailed ? undefined : error,
+          localFailed,
+          local: usedLocal,
+          micMs,
+          speech: speech || alts.length > 0 || onlyInterim,
+          interim: onlyInterim,
+          listened,
+        });
       };
       void (async () => {
         try {
@@ -117,21 +165,12 @@ export function listen(lang: Lang, timeoutMs = 7000, hints: [string, number][] =
           current = rec;
           rec.lang = BCP47[lang];
           rec.continuous = false;
-          rec.interimResults = false;
+          // Zwischenstände dienen nur als Rückfall, falls die Erkennung endet, bevor sie den Text bestätigt.
+          rec.interimResults = true;
           rec.maxAlternatives = 4;
           if (tryLocal) usedLocal = await prepareLocal(Ctor, rec, lang, hints);
           if (cancelled) return finish();
-          rec.onresult = (e) => {
-            const last = e.results[e.results.length - 1];
-            if (!last) return;
-            alts = Array.from({ length: last.length }, (_, i) => (last[i]?.transcript ?? '').trim()).filter(Boolean);
-          };
-          rec.onerror = (e) => {
-            if (e.error !== 'no-speech' && e.error !== 'aborted') error = e.error;
-          };
-          rec.onend = finish;
-          rec.start();
-          timer = window.setTimeout(() => {
+          const stop = () => {
             try {
               rec.stop();
             } catch {
@@ -139,7 +178,43 @@ export function listen(lang: Lang, timeoutMs = 7000, hints: [string, number][] =
             }
             // Manche Browser melden das Ende nach stop() nicht; dann endet das Zuhören hier.
             timer = window.setTimeout(finish, 1500);
-          }, timeoutMs);
+          };
+          const ready = () => {
+            if (readyAt || done) return;
+            readyAt = performance.now();
+            micMs = Math.round(readyAt - t0);
+            window.clearTimeout(readyTimer);
+            if (!announced) {
+              announced = true;
+              opts.onReady?.();
+            }
+            timer = window.setTimeout(stop, budget);
+          };
+          const speaking = () => {
+            if (speech || done) return;
+            ready();
+            speech = true;
+            opts.onSpeech?.();
+            window.clearTimeout(timer);
+            timer = window.setTimeout(stop, speakMs);
+          };
+          rec.onaudiostart = ready;
+          rec.onspeechstart = speaking;
+          rec.onresult = (e) => {
+            speaking();
+            const last = e.results[e.results.length - 1];
+            if (!last) return;
+            const got = Array.from({ length: last.length }, (_, i) => (last[i]?.transcript ?? '').trim()).filter(Boolean);
+            if (last.isFinal === false) interim = got[0] ?? interim;
+            else alts = got;
+          };
+          rec.onerror = (e) => {
+            if (e.error !== 'no-speech' && e.error !== 'aborted') error = e.error;
+          };
+          rec.onend = finish;
+          rec.start();
+          // Meldet der Browser das offene Mikrofon nicht, gilt es nach kurzer Zeit als offen.
+          readyTimer = window.setTimeout(ready, 1500);
         } catch {
           error = 'start-failed';
           finish();
@@ -147,10 +222,23 @@ export function listen(lang: Lang, timeoutMs = 7000, hints: [string, number][] =
       })();
     });
 
-  const promise = (async () => {
-    let r = await attempt(true);
-    if (r.localFailed && !cancelled) r = await attempt(false);
-    return { alts: r.alts, error: r.error } as Heard;
+  const promise = (async (): Promise<Heard> => {
+    const t0 = performance.now();
+    let left = waitMs;
+    let restarts = 0;
+    let micMs: number | undefined;
+    let r = await attempt(true, left);
+    if (r.localFailed && !cancelled) r = await attempt(false, left);
+    micMs = r.micMs;
+    // Der Browser hat wegen Stille von sich aus aufgehört, die Wartezeit ist aber noch nicht um: weiter zuhören.
+    while (!cancelled && !r.alts.length && !r.error && !r.speech && restarts < 3) {
+      left -= Math.max(r.listened, 300);
+      if (left < 2000) break;
+      restarts++;
+      r = await attempt(true, left);
+      if (r.localFailed && !cancelled) r = await attempt(false, left);
+    }
+    return { alts: r.alts, error: r.error, local: r.local, micMs, speech: r.speech, interim: r.interim, restarts, ms: Math.round(performance.now() - t0) };
   })();
 
   return {

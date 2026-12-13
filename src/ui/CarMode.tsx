@@ -9,7 +9,7 @@ import '../styles/carmode.css';
 import { audio, playTokens } from '../core/audio';
 import type { Step } from '../core/course';
 import { CODE, depthFor, prefixes, tokenize } from '../core/morse';
-import { keepAwake, listen, recognitionSupported, speak } from '../core/speech';
+import { keepAwake, listen, recognitionSupported, speak, type Heard } from '../core/speech';
 import { completeLesson, recordAnswer, settings } from '../core/store';
 import { pace } from '../core/timing';
 import { SPELL, interpretCommand, judgeChar, interpretWord, phraseHints, spoken } from '../core/voice';
@@ -39,7 +39,9 @@ const tr = strings({
   items: ['{n} Aufgaben', '{n} items'],
   of: ['{i} von {n}', '{i} of {n}'],
   playing: ['Ich spiele den Ton', 'Playing the tone'],
-  listening: ['Ich höre zu', 'Listening'],
+  listening: ['Jetzt sprechen', 'Speak now'],
+  micWait: ['Mikrofon startet …', 'Starting microphone …'],
+  sayUnclear: ['Das habe ich nicht verstanden. Nochmal.', 'I did not catch that. Once more.'],
   listeningHint: ['Sag den Buchstaben oder ein Wort dazu.', 'Say the letter or a word with it.'],
   teaching: ['Neu: das hörst du jetzt', 'New: listen to this one'],
   heard: ['Gehört: „{t}“', 'Heard: “{t}”'],
@@ -99,6 +101,18 @@ function testHook(): boolean {
   }
 }
 
+/** Kurzform der Messwerte fürs Protokoll: Mikrofon offen nach …, Sprache bemerkt, Dauer, Neustarts. */
+function diag(h: Heard): string {
+  const parts = [
+    h.micMs !== undefined ? `Mikro nach ${h.micMs} ms` : 'Mikro ?',
+    `Sprache ${h.speech ? 'ja' : 'nein'}`,
+    h.ms !== undefined ? `${(h.ms / 1000).toFixed(1)} s` : '',
+    h.restarts ? `${h.restarts}× neu` : '',
+    h.interim ? 'nur Zwischenstand' : '',
+  ];
+  return parts.filter(Boolean).join(', ');
+}
+
 export interface CarProps {
   kind: 'lesson' | 'practice';
   lessonId?: string;
@@ -134,6 +148,8 @@ interface View {
   shown?: string;
   verdict?: Verdict;
   heard?: string | null;
+  /** Das Mikrofon ist offen */
+  ready?: boolean;
   error?: 'mic' | 'nomic' | 'net' | 'unsupported' | 'lang';
 }
 
@@ -144,6 +160,8 @@ interface LogEntry {
   result: string;
   local?: boolean;
   error?: string;
+  /** Messwerte des Zuhörens, um Aussetzer einzuordnen */
+  diag?: string;
 }
 
 interface Summary {
@@ -225,8 +243,8 @@ export function CarMode(props: CarProps) {
     const hints = phraseHints(L);
     const hear = async () => {
       await sleep(SETTLE_MS);
-      if (c.aborted) return { alts: [] as string[] };
-      const l = listen(L, 7000, hints);
+      if (c.aborted) return { alts: [] } as Heard;
+      const l = listen(L, { hints, onReady: () => setView((v) => (v.phase === 'listening' ? { ...v, ready: true } : v)) });
       c.listenCancel = l.cancel;
       const h = await l.promise;
       c.listenCancel = null;
@@ -300,7 +318,7 @@ export function CarMode(props: CarProps) {
         const byVoice = !cmd;
         c.override = null;
         if (!cmd) cmd = interpretCommand(h.alts, L);
-        if (cmd) log.current.push({ target: item.text, alts: h.alts, result: byVoice ? `Befehl ${cmd}` : `Knopf ${cmd}`, local: h.local, error: h.error });
+        if (cmd) log.current.push({ target: item.text, alts: h.alts, result: byVoice ? `Befehl ${cmd}` : `Knopf ${cmd}`, local: h.local, error: h.error, diag: diag(h) });
         const fatal = h.error ? FATAL[h.error] : undefined;
         if (fatal && !cmd) {
           setView({ phase: 'error', i, total: items.length, error: fatal });
@@ -338,12 +356,14 @@ export function CarMode(props: CarProps) {
           result: !h.alts.length || (!ok && !best) ? '–' : `${best ?? '?'} ${ok ? '✓' : '✗'}`,
           local: h.local,
           error: h.error,
+          diag: diag(h),
         });
         if (!h.alts.length || (!ok && !best)) {
-          silent++;
+          // Stille zählt voll, eine unverständliche Antwort nur halb: Wer spricht, bekommt mehr Versuche.
+          silent += h.speech ? 0.5 : 1;
           if (silent < 2) {
             setView({ ...base, phase: 'feedback', verdict: undefined, heard: heardText });
-            await say(tr('sayAgain'));
+            await say(tr(h.speech ? 'sayUnclear' : 'sayAgain'));
             if (c.aborted) break;
             continue;
           }
@@ -427,7 +447,7 @@ export function CarMode(props: CarProps) {
     ];
     const lines = log.current.map((e, k) => {
       const heard = e.alts.length ? e.alts.map((a) => `„${a}“`).join(' | ') : '(nichts)';
-      return `${k + 1}. Ziel ${e.target} · gehört: ${heard} → ${e.result}${e.error ? ` · Fehler ${e.error}` : ''}`;
+      return `${k + 1}. Ziel ${e.target} · gehört: ${heard} → ${e.result}${e.error ? ` · Fehler ${e.error}` : ''}${e.diag ? ` · ${e.diag}` : ''}`;
     });
     return [...head, '', ...lines].join('\n');
   };
@@ -480,7 +500,7 @@ export function CarMode(props: CarProps) {
 
   let status = '';
   if (v.phase === 'playing') status = v.verdict === 'teach' ? tr('teaching') : tr('playing');
-  else if (v.phase === 'listening') status = tr('listening');
+  else if (v.phase === 'listening') status = v.ready ? tr('listening') : tr('micWait');
   else if (v.phase === 'feedback') status = v.verdict === 'ok' ? tr('right') : v.verdict === 'bad' ? tr('wrong') : v.verdict === 'skip' ? tr('skipped') : v.verdict === 'teach' ? tr('teaching') : tr('listening');
 
   const body = (
@@ -536,12 +556,12 @@ export function CarMode(props: CarProps) {
         {(v.phase === 'playing' || v.phase === 'listening' || v.phase === 'feedback') && (
           <div class={`car-stage car-${v.phase}${v.verdict ? ' car-v-' + v.verdict : ''}`}>
             <div class="car-ring" aria-hidden="true">
-              {v.phase === 'listening' ? <Icon name="mic" class="car-ring-icon" /> : v.phase === 'playing' ? <span class="car-wave"><i /><i /><i /><i /><i /></span> : v.verdict === 'ok' ? <Icon name="check" class="car-ring-icon" /> : null}
+              {v.phase === 'listening' ? v.ready ? <Icon name="mic" class="car-ring-icon" /> : null : v.phase === 'playing' ? <span class="car-wave"><i /><i /><i /><i /><i /></span> : v.verdict === 'ok' ? <Icon name="check" class="car-ring-icon" /> : null}
             </div>
             <p class="car-status" aria-live="assertive">
               {status}
             </p>
-            {v.phase === 'listening' && <p class="muted">{tr('listeningHint')}</p>}
+            {v.phase === 'listening' && v.ready && <p class="muted">{tr('listeningHint')}</p>}
             {v.phase === 'feedback' && shown && (
               <div class="car-reveal">
                 <span class={`car-big${shown.length > 2 ? ' car-big-word' : ''}`}>{shown}</span>
