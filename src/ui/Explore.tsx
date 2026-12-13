@@ -4,7 +4,7 @@ import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import '../styles/explore.css';
 import { audio } from '../core/audio';
-import { CODE, decode, didah, prefixes, tokenize, type Token } from '../core/morse';
+import { CODE, decode, depthFor, didah, prefixes, tokenize, type Token } from '../core/morse';
 import { mnemonic } from '../core/mnemonics';
 import { progress, settings } from '../core/store';
 import { strings } from '../i18n';
@@ -266,6 +266,7 @@ export function Explore() {
             lit={lit}
             sounding={keying ? null : player.sounding}
             cursor={cursor}
+            depth={active === 'play' ? depthFor(tokens.map((t) => t.ch)) : 4}
             onPick={(ch) => playChar(ch)}
             powerUp={power}
           />

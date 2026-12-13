@@ -269,6 +269,13 @@ describe('anpassende Tastenbewertung', () => {
     expect(classifyLetter([0.05, 0.05, 0.11], th).join('')).toBe('..-');
   });
 
+  it('zählt einen mittellangen Ton so, wie er allein gezählt hätte (kurz, lang, mittel)', () => {
+    // Aus der Praxis: R gesendet, der dritte Ton lag mit 0,12 s unter der Grenze und wurde trotzdem Strich.
+    expect(0.12).toBeLessThan(th);
+    expect(classifyLetter([0.065, 0.21, 0.12], th).join('')).toBe('.-.');
+    expect(classifyLetter([0.065, 0.21, 0.17], th).join('')).toBe('.--');
+  });
+
   it('wertet gleich lange Töne nach der Grenze', () => {
     expect(classifyLetter([0.07, 0.08, 0.07], th).join('')).toBe('...');
     expect(classifyLetter([0.26, 0.25, 0.27], th).join('')).toBe('---');

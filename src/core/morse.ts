@@ -49,6 +49,20 @@ export const TREE_CODES: string[] = (() => {
   return out;
 })();
 
+/** Knoten jenseits des vierten Rings: die Ziffern (Tiefe 5) und die Satzzeichen samt Zwischenstation (Tiefe 6). */
+export const DEEP_CODES: string[] = (() => {
+  const out = new Set<string>(Object.values(DIGITS));
+  for (const code of Object.values(PUNCT)) for (let i = 5; i <= code.length; i++) out.add(code.slice(0, i));
+  return [...out].sort((a, b) => a.length - b.length);
+})();
+
+/** So viele Ringe braucht die Karte, um diese Zeichen zu zeigen (mindestens 4). */
+export function depthFor(chars: Iterable<string>): number {
+  let d = 4;
+  for (const c of chars) d = Math.max(d, CODE[c]?.length ?? 0);
+  return Math.min(6, d);
+}
+
 /** Alle Wegstationen zu einem Code: '.--.' → ['.', '.-', '.--', '.--.'] */
 export function prefixes(code: string): string[] {
   const out: string[] = [];

@@ -8,7 +8,22 @@
 
 export const VIEW = 360;
 export const CENTER = VIEW / 2;
-export const RING_R = [0, 42, 84, 124, 160];
+/** Ring 5 trägt die Ziffern, Ring 6 die Satzzeichen; beide zeigt die Karte nur, wenn sie gebraucht werden. */
+export const RING_R = [0, 42, 84, 124, 160, 198, 236];
+
+/** Halbe Kantenlänge des sichtbaren Ausschnitts für eine Karte mit so vielen Ringen. */
+export function viewHalf(depth: number): number {
+  return depth <= 4 ? CENTER : RING_R[depth] + 24;
+}
+
+/**
+ * Ziffern liegen im fünften Ring dichter, als ihre Knoten breit sind (5 neben 6, 9 neben 0).
+ * Sie rücken deshalb auf feste Plätze im Abstand von 9 Grad; angegeben ist der Winkel ab 12 Uhr auf der eigenen Seite.
+ */
+const FIXED_ANGLE: Record<string, number> = {
+  '.....': 4.5, '....-': 13.5, '...--': 22.5, '.----': 175.5,
+  '-....': 4.5, '---..': 157.5, '----.': 166.5, '-----': 175.5,
+};
 
 export interface Pos {
   x: number;
@@ -33,7 +48,7 @@ export function nodePos(code: string): Pos {
     if (s === '.') hi = mid;
     else lo = mid;
   }
-  const fromTop = (lo + hi) / 2;
+  const fromTop = FIXED_ANGLE[code] ?? (lo + hi) / 2;
   const angle = code[0] === '-' ? fromTop : 360 - fromTop;
   const r = RING_R[code.length];
   return { ...polar(r, angle), angle, r };

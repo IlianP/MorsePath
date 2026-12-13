@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import '../styles/carmode.css';
 import { audio, playTokens } from '../core/audio';
 import type { Step } from '../core/course';
-import { CODE, prefixes, tokenize } from '../core/morse';
+import { CODE, depthFor, prefixes, tokenize } from '../core/morse';
 import { keepAwake, listen, recognitionSupported, speak } from '../core/speech';
 import { completeLesson, recordAnswer, settings } from '../core/store';
 import { pace } from '../core/timing';
@@ -548,7 +548,7 @@ export function CarMode(props: CarProps) {
                 {code && <CodeMarks code={code} size="l" />}
                 {code && (
                   <div class="car-board" aria-hidden="true">
-                    <Board lang={lang} lit={prefixes(code)} />
+                    <Board lang={lang} lit={prefixes(code)} depth={depthFor([shown])} />
                   </div>
                 )}
               </div>

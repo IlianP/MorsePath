@@ -157,6 +157,8 @@ export function learnFist(f: FistEstimate, marks: Mark[], u: number): FistEstima
 
 /** Ab diesem Verhältnis zweier Töne in einem Buchstaben ist der längere ein Strich. */
 export const CONTRAST = 1.8;
+/** Kleinere Sprünge gelten nicht als Trennung zwischen Punkt und Strich. */
+const MIN_JUMP = 1.5;
 
 /**
  * Bewertet die Töne eines Buchstabens neu, sobald er fertig ist. Gibt es darin deutlich kurze und deutlich
@@ -166,12 +168,19 @@ export function classifyLetter(durs: number[], threshold: number): Sym[] {
   const byLength = (d: number): Sym => (d < threshold ? '.' : '-');
   if (durs.length < 2) return durs.map(byLength);
   const sorted = [...durs].sort((a, b) => a - b);
+  // Sprünge zwischen benachbarten Längen. Gibt es mehrere (kurz, mittel, lang), trennt der Sprung, der der
+  // Grenze für dein Tempo am nächsten liegt: Ein mittellanger Ton zählt dann so, wie er auch allein gezählt hätte.
   let cut = -1;
   let best = 0;
+  let nearest = Infinity;
   for (let i = 1; i < sorted.length; i++) {
-    const r = sorted[i] / Math.max(sorted[i - 1], 0.001);
-    if (r > best) {
-      best = r;
+    const lo = Math.max(sorted[i - 1], 0.001);
+    const r = sorted[i] / lo;
+    best = Math.max(best, r);
+    if (r < MIN_JUMP) continue;
+    const off = Math.abs(Math.log(Math.sqrt(lo * sorted[i]) / threshold));
+    if (off < nearest) {
+      nearest = off;
       cut = sorted[i];
     }
   }

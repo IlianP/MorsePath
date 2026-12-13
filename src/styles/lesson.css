@@ -820,6 +820,28 @@
   }
 }
 
+/* Hochformat: Die Karte steht fest unter der Aufgabe. Rückmeldungen legen sich von unten über sie, statt sie zu verkleinern. */
+@media (max-width: 899px) and (orientation: portrait) {
+  .ls-board {
+    place-items: start center;
+  }
+
+  .ls-controls {
+    position: relative;
+  }
+
+  .ls-controls > .ls-fb {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    max-height: calc(100dvh - 96px - var(--safe-t) - var(--safe-b));
+    overflow-y: auto;
+    box-shadow: 0 -10px 30px rgb(0 0 0 / 0.5), 0 0 0 1px var(--line);
+  }
+}
+
 /* ---------- Breit: Karte links, Aufgabe und Bedienung rechts ---------- */
 
 @media (min-width: 900px) {
@@ -925,4 +947,13 @@
   .ls-bar-fill {
     transition: none;
   }
+}
+
+/* Frage und Urteil über den Antwortfeldern sind gleich hoch, damit die Karte beim Auflösen nicht nachrückt. */
+.ls-ask-text > .ls-q,
+.ls-ask-text > .ls-verdict {
+  min-height: 2rem;
+  margin: 0;
+  display: flex;
+  align-items: center;
 }

@@ -2,17 +2,17 @@
 
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import '../styles/lesson.css';
 import { audio } from '../core/audio';
 import { stepChars, type DrillStep, type Step } from '../core/course';
 import { mnemonic } from '../core/mnemonics';
-import { CODE, decode, didah, isLetter, prefixes, type Lang, type Token } from '../core/morse';
+import { CODE, decode, depthFor, didah, isLetter, prefixes, type Lang, type Token } from '../core/morse';
 import { completeLesson, mastery, recordAnswer, settings } from '../core/store';
 import { rhythm, type KeyTiming, type Mark } from '../core/timing';
 import { num, strings } from '../i18n';
-import { Board } from './Board';
+import { Board, boardDepth } from './Board';
 import { CodeMarks } from './CodeMarks';
 import { useKeyer, usePlayer, type Player } from './hooks';
 import { Icon, IconButton, Sheet } from './kit';
@@ -103,12 +103,20 @@ const tr = strings({
     'Your dashes were {r} times as long as your dots. Three times is enough and keeps your rhythm flowing.',
   ],
   tipNeedDah: [
-    'An Stelle {i} gehört ein Strich. Du hast nur {t} s gehalten; ein Strich braucht etwa {d} s. Halte, bis der Ring bernsteinfarben wird.',
-    'Position {i} should be a dash. You held for only {t} s; a dash takes about {d} s. Hold until the ring turns amber.',
+    'An Stelle {i} gehört ein Strich. Du hast nur {t} s gehalten; ein Strich braucht bei deinem Tempo mindestens {d} s. Halte, bis der Ring bernsteinfarben wird.',
+    'Position {i} should be a dash. You held for only {t} s; at your pace a dash takes at least {d} s. Hold until the ring turns amber.',
   ],
   tipNeedDit: [
-    'An Stelle {i} gehört ein Punkt. Du hast {t} s gehalten; für einen Punkt nur kurz antippen, etwa {d} s.',
-    'Position {i} should be a dot. You held for {t} s; a dot is just a short tap, about {d} s.',
+    'An Stelle {i} gehört ein Punkt. Du hast {t} s gehalten; ein Punkt ist bei deinem Tempo kürzer als {d} s. Nur kurz antippen.',
+    'Position {i} should be a dot. You held for {t} s; at your pace a dot is shorter than {d} s. Just a short tap.',
+  ],
+  tipNeedDahRel: [
+    'An Stelle {i} gehört ein Strich. Dein Ton ({t} s) war kaum länger als dein Punkt ({d} s). Halte den Strich etwa dreimal so lang wie den Punkt.',
+    'Position {i} should be a dash. Your tone ({t} s) was barely longer than your dot ({d} s). Hold a dash about three times as long as a dot.',
+  ],
+  tipNeedDitRel: [
+    'An Stelle {i} gehört ein Punkt. Dein Ton ({t} s) war fast so lang wie dein Strich ({d} s). Mach den Punkt deutlich kürzer als den Strich.',
+    'Position {i} should be a dot. Your tone ({t} s) was almost as long as your dash ({d} s). Make the dot clearly shorter than the dash.',
   ],
   tipPaddleDah: ['An Stelle {i} gehört ein Strich, also die rechte Taste.', 'Position {i} should be a dash, so the right button.'],
   tipPaddleDit: ['An Stelle {i} gehört ein Punkt, also die linke Taste.', 'Position {i} should be a dot, so the left button.'],
@@ -123,6 +131,10 @@ const tr = strings({
   tipTooMany1One: [
     'Das war ein Ton zu viel. {ch} besteht aus einem einzigen Ton; danach loslassen und kurz warten.',
     'That was one tone too many. {ch} is a single tone; then let go and wait a moment.',
+  ],
+  tipTooManyOne: [
+    'Das waren {k} Töne zu viel. {ch} besteht aus einem einzigen Ton; danach loslassen und kurz warten.',
+    'That was {k} tones too many. {ch} is a single tone; then let go and wait a moment.',
   ],
   tipTooMany: [
     'Das waren {k} Töne zu viel. {ch} endet nach {n} Tönen; danach loslassen und kurz warten.',
@@ -503,11 +515,20 @@ function txTip(ch: string, seq: string, marks: Mark[], timing: KeyTiming, straig
   if (seq.length === code.length) {
     const i = [...code].findIndex((s, k) => s !== seq[k]);
     const m = marks[i];
+    // Gewertet wird im Buchstaben auch das Verhältnis der Töne zueinander. Lag der Ton auf der richtigen Seite
+    // der Tempo-Grenze und zählte trotzdem anders, erklärt der Hinweis den Vergleich statt der Grenze.
+    const others = (sym: string) => marks.filter((x, k) => k !== i && x.sym === sym).map((x) => x.dur);
     if (i >= 0 && code[i] === '-') {
-      return straight && m ? tr('tipNeedDah', { i: i + 1, t: sec(m.dur), d: sec(timing.ditMax) }) : tr('tipPaddleDah', { i: i + 1 });
+      if (!straight || !m) return tr('tipPaddleDah', { i: i + 1 });
+      const dits = others('.');
+      if (m.dur >= timing.ditMax && dits.length) return tr('tipNeedDahRel', { i: i + 1, t: sec(m.dur), d: sec(Math.max(...dits)) });
+      return tr('tipNeedDah', { i: i + 1, t: sec(m.dur), d: sec(Math.max(timing.ditMax, m.dur + 0.01)) });
     }
     if (i >= 0) {
-      return straight && m ? tr('tipNeedDit', { i: i + 1, t: sec(m.dur), d: sec(timing.ditMax) }) : tr('tipPaddleDit', { i: i + 1 });
+      if (!straight || !m) return tr('tipPaddleDit', { i: i + 1 });
+      const dahs = others('-');
+      if (m.dur < timing.ditMax && dahs.length) return tr('tipNeedDitRel', { i: i + 1, t: sec(m.dur), d: sec(Math.min(...dahs)) });
+      return tr('tipNeedDit', { i: i + 1, t: sec(m.dur), d: sec(Math.min(timing.ditMax, m.dur)) });
     }
   }
   if (seq.length < code.length && code.startsWith(seq)) {
@@ -517,7 +538,7 @@ function txTip(ch: string, seq: string, marks: Mark[], timing: KeyTiming, straig
     const k = seq.length - code.length;
     const name = charIn(ch);
     if (k === 1) return sc(code.length === 1 ? tr('tipTooMany1One', { ch: name }) : tr('tipTooMany1', { ch: name, n: code.length }));
-    return sc(tr('tipTooMany', { k, ch: name, n: code.length }));
+    return sc(code.length === 1 ? tr('tipTooManyOne', { k, ch: name }) : tr('tipTooMany', { k, ch: name, n: code.length }));
   }
   return sc(tr('tipCount', { k: seq.length, ch: charIn(ch), n: code.length, didah: didah(code) }));
 }
@@ -538,14 +559,40 @@ function sentName(seq: string, lang: Lang): string | null {
 /* ---------- Rahmen eines Schritts ---------- */
 
 /** dupPrompt: Die Rückmeldung darunter nennt das Zeichen selbst; auf niedrigen Bildschirmen weicht die Aufgabe dann der Karte. */
+/**
+ * Rahmen eines Schritts: Aufgabe, Karte, Bedienung. Aufgabe und Bedienung geben Höhe, die sie einmal gebraucht
+ * haben, innerhalb des Schritts nicht wieder her. So bleibt die Karte an ihrem Platz, wenn ein Hinweis
+ * verschwindet oder eine Antwort erscheint.
+ */
 function Frame({ prompt, board, children, dupPrompt }: { prompt: ComponentChildren; board: ComponentChildren; children?: ComponentChildren; dupPrompt?: boolean }) {
+  const promptRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    for (const el of [promptRef.current, controlsRef.current]) {
+      if (!el) continue;
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h > (parseFloat(el.style.minHeight) || 0)) el.style.minHeight = `${h}px`;
+    }
+  });
+  useEffect(() => {
+    // Nach Drehen oder Größenänderung gilt die alte Höhe nicht mehr.
+    const reset = () => {
+      for (const el of [promptRef.current, controlsRef.current]) if (el) el.style.minHeight = '';
+    };
+    window.addEventListener('resize', reset);
+    return () => window.removeEventListener('resize', reset);
+  }, []);
   return (
     <div class="ls-step">
-      <div class={`ls-prompt${dupPrompt ? ' ls-prompt-dup' : ''}`}>{prompt}</div>
+      <div ref={promptRef} class={`ls-prompt${dupPrompt ? ' ls-prompt-dup' : ''}`}>
+        {prompt}
+      </div>
       <div class="ls-board">
         <div class="ls-board-in">{board}</div>
       </div>
-      <div class="ls-controls">{children}</div>
+      <div ref={controlsRef} class="ls-controls">
+        {children}
+      </div>
     </div>
   );
 }
@@ -572,7 +619,7 @@ function Tiles({ chars, onPick, disabled, onBack }: { chars: string[]; onPick: (
 function Verdict({ ok, children }: { ok: boolean; children: ComponentChildren }) {
   return (
     <p class={`ls-verdict ${ok ? 'ok' : 'bad'}`}>
-      <Icon name={ok ? 'check' : 'cross'} />
+      <Icon name={ok ? 'check' : 'alert'} />
       <span>{children}</span>
     </p>
   );
@@ -630,7 +677,8 @@ function RxChar({ step, lang, pool, onDone }: DrillProps) {
   const [phase, setPhase] = useState<'ask' | 'ok' | 'wrong'>('ask');
   const [chosen, setChosen] = useState<string | null>(null);
   const poolSet = useMemo(() => new Set(pool), [pool]);
-  const tiles = useMemo(() => pool.filter((c) => !isLetter(c)), [pool]);
+  // Nur was auch auf der erweiterten Karte keinen Platz hat, bekommt eine Taste darunter.
+  const tiles = useMemo(() => pool.filter((c) => (CODE[c]?.length ?? 0) > boardDepth.value), [pool, boardDepth.value]);
   const contRef = useFocusWhen<HTMLButtonElement>(phase === 'wrong');
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
@@ -738,7 +786,8 @@ function RxWord({ step, lang, pool, onDone }: DrillProps) {
   const [entered, setEntered] = useState<string[]>([]);
   const [phase, setPhase] = useState<'ask' | 'ok' | 'wrong'>('ask');
   const poolSet = useMemo(() => new Set(pool), [pool]);
-  const tiles = useMemo(() => pool.filter((c) => !isLetter(c)), [pool]);
+  // Nur was auch auf der erweiterten Karte keinen Platz hat, bekommt eine Taste darunter.
+  const tiles = useMemo(() => pool.filter((c) => (CODE[c]?.length ?? 0) > boardDepth.value), [pool, boardDepth.value]);
   const contRef = useFocusWhen<HTMLButtonElement>(phase === 'wrong');
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
@@ -815,9 +864,8 @@ function RxWord({ step, lang, pool, onDone }: DrillProps) {
                     aria-label={val ? `${tr('slot', { i: i + 1 })}: ${charName(val)}` : tr('slotEmpty', { i: i + 1 })}
                   >
                     <span class="ls-slot-ch">{val ?? ''}</span>
-                    {phase !== 'ask' && (
-                      <span class="ls-slot-fix">{val === c ? <Icon name="check" /> : c}</span>
-                    )}
+                    {/* Die Zeile für die Auflösung ist von Anfang an da, damit die Karte darunter nicht springt. */}
+                    <span class="ls-slot-fix">{phase === 'ask' ? null : val === c ? <Icon name="check" /> : c}</span>
                   </li>
                 );
               })}
@@ -1146,7 +1194,7 @@ function TxWord({ step, lang, onDone }: DrillProps) {
         <p class={`ls-slip${slip ? ' bad' : ''}`}>
           {slip ? (
             <>
-              <Icon name="cross" />
+              <Icon name="alert" />
               <span>{slip}</span>
             </>
           ) : (
@@ -1220,7 +1268,7 @@ function Intro({ ch, lang, onDone }: { ch: string; lang: Lang; onDone: (r: StepR
 
   // Zeichen jenseits des vierten Rings (Ziffern, Satzzeichen): Die Karte reicht nur bis dorthin.
   let task = tr('keyOnce', { ch: charIn(ch) });
-  if (code.length > 4) {
+  if (code.length > boardDepth.value) {
     const via = decode(code.slice(0, 4), lang);
     const tail = code.slice(4);
     const rest =
@@ -1496,7 +1544,7 @@ function InfoGap({ lang, onDone }: { lang: Lang; onDone: () => void }) {
       </ul>
       {(slip || got >= 2) && (
         <p class={`ls-slip ${slip ? 'bad' : 'ok'}`}>
-          <Icon name={slip ? 'cross' : 'check'} />
+          <Icon name={slip ? 'alert' : 'check'} />
           <span>{slip ?? tr('gapDone')}</span>
         </p>
       )}
@@ -1711,6 +1759,15 @@ export function LessonRunner(props: RunnerProps) {
     for (const s of steps) for (const c of stepChars(s)) if (!out.includes(c)) out.push(c);
     return out;
   }, [props.pool, steps]);
+
+  // Kommen Ziffern oder Satzzeichen vor, bekommt die Karte für den ganzen Ablauf die äußeren Ringe.
+  const depth = useMemo(() => depthFor(pool), [pool]);
+  useLayoutEffect(() => {
+    boardDepth.value = depth;
+    return () => {
+      boardDepth.value = 4;
+    };
+  }, [depth]);
 
   // Solange der Ablauf offen ist, ruht die App dahinter.
   useEffect(() => {

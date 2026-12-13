@@ -10,7 +10,7 @@ const tr = strings({
 
 /* ---------- Symbole ---------- */
 
-export type IconName = 'play' | 'stop' | 'replay' | 'gear' | 'close' | 'check' | 'cross' | 'backspace' | 'hint' | 'antenna' | 'car' | 'mic' | 'copy' | 'expand' | 'shrink';
+export type IconName = 'play' | 'stop' | 'replay' | 'gear' | 'close' | 'check' | 'cross' | 'backspace' | 'hint' | 'antenna' | 'car' | 'mic' | 'copy' | 'expand' | 'shrink' | 'alert';
 
 const ICONS: Record<IconName, { d: string; fill?: boolean }> = {
   play: { d: 'M8 5.2v13.6a1 1 0 0 0 1.5.86l11.3-6.8a1 1 0 0 0 0-1.72L9.5 4.34A1 1 0 0 0 8 5.2z', fill: true },
@@ -26,6 +26,7 @@ const ICONS: Record<IconName, { d: string; fill?: boolean }> = {
   backspace: { d: 'M9 5.500h10.500a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9L3 12zM11.5 9.500l5 5M16.5 9.500l-5 5' },
   hint: { d: 'M9.5 18h5M10.5 21h3M8.7 15.200A6 6 0 1 1 15.3 15.200c-.500.4-.800.9-.800 1.300h-5c0-.400-.300-.900-.800-1.300z' },
   car: { d: 'M4.500 17v-4l1.700-4.700A2 2 0 0 1 8.100 7h7.800a2 2 0 0 1 1.900 1.300L19.500 13v4a.5.5 0 0 1-.5.5h-1.500a.5.5 0 0 1-.5-.5v-1h-10v1a.5.5 0 0 1-.5.5H5a.5.5 0 0 1-.5-.5zM4.500 13h15M8 14.500h.01M16 14.500h.01' },
+  alert: { d: 'M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 0 0 0-17zM12 7.500v5.500M12 16.300v.2' },
   expand: { d: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5' },
   shrink: { d: 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5' },
   copy: { d: 'M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1' },
