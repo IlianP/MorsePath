@@ -324,34 +324,53 @@ import { DEEP_CODES } from '../src/core/morse';
 import { CELL, cardLayout } from '../src/core/layout';
 
 describe('rechteckige Karte', () => {
-  for (const [name, codes] of [['Buchstaben', TREE_CODES], ['mit Ziffern und Satzzeichen', [...TREE_CODES, ...DEEP_CODES]]] as const) {
-    const l = cardLayout([...codes]);
-    it(`${name}: kein Platz doppelt belegt, alle Leitungen gerade`, () => {
-      const seen = new Set<string>();
-      for (const code of codes) {
-        const p = l.pos.get(code)!;
-        const key = `${Math.round(p.x)}/${Math.round(p.y)}`;
-        expect(seen.has(key), `${code} ${key}`).toBe(false);
-        seen.add(key);
-        const parent = code.length > 1 ? l.pos.get(code.slice(0, -1))! : { x: CENTER, y: 0 };
-        expect(p.x === parent.x || p.y === parent.y, code).toBe(true);
+  const all = [...TREE_CODES, ...DEEP_CODES];
+  const from = (l: ReturnType<typeof cardLayout>, code: string) => (code.length > 1 ? l.pos.get(code.slice(0, -1))! : { x: CENTER, y: 0 });
+  it('kein Platz ist doppelt belegt, auch nicht mit Ziffern und Satzzeichen', () => {
+    const l = cardLayout(all);
+    const seen = new Set<string>();
+    for (const code of all) {
+      const p = l.pos.get(code);
+      expect(p, code).toBeTruthy();
+      const key = `${p!.x}/${p!.y}`;
+      expect(seen.has(key), `${code} ${key}`).toBe(false);
+      seen.add(key);
+    }
+  });
+  it('Buchstaben bleiben an ihrem Platz, wenn Ziffern und Satzzeichen dazukommen', () => {
+    const small = cardLayout(TREE_CODES);
+    const mid = cardLayout(all.filter((c) => c.length <= 5));
+    const big = cardLayout(all);
+    for (const code of TREE_CODES) {
+      expect(mid.pos.get(code), code).toEqual(small.pos.get(code));
+      expect(big.pos.get(code), code).toEqual(small.pos.get(code));
+    }
+    for (const code of all.filter((c) => c.length === 5)) expect(big.pos.get(code), code).toEqual(mid.pos.get(code));
+  });
+  it('die Leitungen der Buchstaben laufen gerade', () => {
+    const l = cardLayout(TREE_CODES);
+    for (const code of TREE_CODES) {
+      const p = l.pos.get(code)!;
+      const q = from(l, code);
+      expect(p.x === q.x || p.y === q.y, code).toBe(true);
+    }
+  });
+  it('keine Leitung läuft über einen fremden Knoten', () => {
+    const l = cardLayout(all);
+    for (const code of all) {
+      const p = l.pos.get(code)!;
+      const q = from(l, code);
+      const len = Math.hypot(p.x - q.x, p.y - q.y);
+      for (const other of all) {
+        if (other === code || other === code.slice(0, -1)) continue;
+        const o = l.pos.get(other)!;
+        // Abstand des fremden Knotens von der Strecke
+        const t = Math.max(0, Math.min(1, ((o.x - q.x) * (p.x - q.x) + (o.y - q.y) * (p.y - q.y)) / (len * len)));
+        const d = Math.hypot(o.x - (q.x + t * (p.x - q.x)), o.y - (q.y + t * (p.y - q.y)));
+        expect(d, `${code} über ${other}`).toBeGreaterThanOrEqual(CELL / 2);
       }
-    });
-    it(`${name}: keine Leitung läuft über einen fremden Knoten`, () => {
-      for (const code of codes) {
-        const p = l.pos.get(code)!;
-        const parent = code.length > 1 ? l.pos.get(code.slice(0, -1))! : { x: CENTER, y: 0 };
-        for (const other of codes) {
-          if (other === code || other === code.slice(0, -1)) continue;
-          const o = l.pos.get(other)!;
-          const onLine =
-            (p.y === parent.y && o.y === p.y && o.x > Math.min(p.x, parent.x) && o.x < Math.max(p.x, parent.x)) ||
-            (p.x === parent.x && o.x === p.x && o.y > Math.min(p.y, parent.y) && o.y < Math.max(p.y, parent.y));
-          expect(onLine, `${code} über ${other}`).toBe(false);
-        }
-      }
-    });
-  }
+    }
+  });
   it('folgt dem Vorbild: E I S H nach rechts, T M O nach links, A unter E, N unter T', () => {
     const at = (ch: string) => cardLayout(TREE_CODES).pos.get(CODE[ch])!;
     expect(['E', 'I', 'S', 'H'].map((c) => at(c).x - CENTER)).toEqual([1, 2, 3, 4].map((n) => n * CELL));

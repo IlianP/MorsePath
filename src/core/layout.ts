@@ -81,14 +81,35 @@ export interface CardLayout {
 }
 
 /**
+ * Feste Felder (Spalte, Zeile) der Zeichen mit fünf und sechs Tönen auf der rechten Kartenhälfte; die linke
+ * Hälfte ist das Spiegelbild mit vertauschten Punkten und Strichen. Wo das gewohnte Feld schon einem Buchstaben
+ * gehört, weicht das Zeichen aus: 3 und 2 zur Seite statt nach unten, 4 eine Zeile tiefer. Die namenlose
+ * Zwischenstation zum Fragezeichen ist nur ein kleiner Punkt und sitzt schräg zwischen den Feldern.
+ */
+const CARD_DEEP: Record<string, [number, number]> = {
+  '.....': [5, 0], // 5
+  '....-': [4, 2], // 4
+  '...--': [5, 1], // 3
+  '..---': [3, 3], // 2
+  '.----': [1, 8], // 1
+  '..--.': [2.5, 3.5],
+  '..--..': [4, 3.5], // ?
+  '.-.-.': [3, 5],
+  '.-.-.-': [3, 6], // .
+};
+
+/**
  * Rechteckige Karte: Die Antenne sitzt oben in der Mitte, Punkte beginnen nach rechts, Striche nach links.
  * Auf der rechten Hälfte führt jeder weitere Punkt nach rechts und jeder Strich nach unten, auf der linken
  * Hälfte gespiegelt: Strich nach links, Punkt nach unten. Ein Ast nach unten rückt so weit hinunter, dass der
  * Ast zur Seite Platz hat; dadurch kreuzt sich nichts, und Spiegelbilder (Punkt und Strich getauscht) liegen
  * sich gegenüber.
+ *
+ * Die Buchstaben stehen immer auf denselben Feldern. Ziffern und Satzzeichen kommen auf feste freie Felder
+ * dazu (CARD_DEEP), ohne dass ein Buchstabe rückt.
  */
 export function cardLayout(codes: string[]): CardLayout {
-  const has = new Set(codes);
+  const has = new Set(codes.filter((c) => c.length <= 4));
   const rows = new Map<string, number>();
   /** Zeilen, die der Ast ab diesem Knoten belegt. */
   const height = (code: string): number => {
@@ -122,6 +143,19 @@ export function cardLayout(codes: string[]): CardLayout {
   const root = { x: CENTER, y: 0 };
   place('.', 1, 0, root, true);
   place('-', 1, 0, root, true);
+  for (const code of codes) {
+    if (code.length <= 4) continue;
+    const mirrored = code[0] === '-';
+    const spot = CARD_DEEP[mirrored ? code.replace(/[.-]/g, (m) => (m === '.' ? '-' : '.')) : code];
+    const from = pos.get(code.slice(0, -1));
+    if (!spot || !from) continue;
+    const x = CENTER + (mirrored ? -1 : 1) * spot[0] * CELL;
+    const y = spot[1] * CELL;
+    pos.set(code, { x, y, angle: y === from.y ? 90 : 0, r: 0 });
+    path.set(code, `M${f(from.x)} ${f(from.y)}L${f(x)} ${f(y)}`);
+    maxCol = Math.max(maxCol, Math.ceil(spot[0]));
+    maxRow = Math.max(maxRow, Math.ceil(spot[1]));
+  }
   const pad = 30;
   const w = 2 * (maxCol * CELL + pad);
   return { pos, path, box: [CENTER - w / 2, -pad - 14, w, maxRow * CELL + 2 * pad + 14] };
