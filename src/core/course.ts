@@ -206,8 +206,8 @@ export const LESSONS: Lesson[] = [
     chars: ['Ä', 'Ö', 'Ü', 'CH'],
     title: ['Umlaute und CH', 'Umlauts and CH'],
     insight: [
-      'Ä, Ö, Ü und CH besetzen die vier Plätze, die im äußeren Ring noch frei waren. CH sind vier Striche.',
-      'Ä, Ö, Ü and CH take the four spots that were still free on the outer ring. CH is four dashes.',
+      'Ä, Ö, Ü und CH besetzen die vier Plätze, die auf der Karte noch frei waren. CH sind vier Striche.',
+      'Ä, Ö, Ü and CH take the four spots that were still free on the map. CH is four dashes.',
     ],
     finale: ['GLÜCK', 'GLÜCK'],
     only: 'de',

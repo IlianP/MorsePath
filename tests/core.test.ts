@@ -319,3 +319,48 @@ describe('Merkwörter von innen nach außen', () => {
     expect(mnemonic('D', 'en', true)).toEqual(MNEMONICS.en.D.split('-'));
   });
 });
+
+import { DEEP_CODES } from '../src/core/morse';
+import { CELL, cardLayout } from '../src/core/layout';
+
+describe('rechteckige Karte', () => {
+  for (const [name, codes] of [['Buchstaben', TREE_CODES], ['mit Ziffern und Satzzeichen', [...TREE_CODES, ...DEEP_CODES]]] as const) {
+    const l = cardLayout([...codes]);
+    it(`${name}: kein Platz doppelt belegt, alle Leitungen gerade`, () => {
+      const seen = new Set<string>();
+      for (const code of codes) {
+        const p = l.pos.get(code)!;
+        const key = `${Math.round(p.x)}/${Math.round(p.y)}`;
+        expect(seen.has(key), `${code} ${key}`).toBe(false);
+        seen.add(key);
+        const parent = code.length > 1 ? l.pos.get(code.slice(0, -1))! : { x: CENTER, y: 0 };
+        expect(p.x === parent.x || p.y === parent.y, code).toBe(true);
+      }
+    });
+    it(`${name}: keine Leitung läuft über einen fremden Knoten`, () => {
+      for (const code of codes) {
+        const p = l.pos.get(code)!;
+        const parent = code.length > 1 ? l.pos.get(code.slice(0, -1))! : { x: CENTER, y: 0 };
+        for (const other of codes) {
+          if (other === code || other === code.slice(0, -1)) continue;
+          const o = l.pos.get(other)!;
+          const onLine =
+            (p.y === parent.y && o.y === p.y && o.x > Math.min(p.x, parent.x) && o.x < Math.max(p.x, parent.x)) ||
+            (p.x === parent.x && o.x === p.x && o.y > Math.min(p.y, parent.y) && o.y < Math.max(p.y, parent.y));
+          expect(onLine, `${code} über ${other}`).toBe(false);
+        }
+      }
+    });
+  }
+  it('folgt dem Vorbild: E I S H nach rechts, T M O nach links, A unter E, N unter T', () => {
+    const at = (ch: string) => cardLayout(TREE_CODES).pos.get(CODE[ch])!;
+    expect(['E', 'I', 'S', 'H'].map((c) => at(c).x - CENTER)).toEqual([1, 2, 3, 4].map((n) => n * CELL));
+    expect(['T', 'M', 'O'].map((c) => at(c).x - CENTER)).toEqual([-1, -2, -3].map((n) => n * CELL));
+    expect(at('A').x).toBe(at('E').x);
+    expect(at('A').y).toBeGreaterThan(at('E').y);
+    expect(at('N').x).toBe(at('T').x);
+    // Spiegelbilder liegen sich gegenüber.
+    expect(at('A').y).toBe(at('N').y);
+    expect(at('U').x - CENTER).toBe(CENTER - at('G').x);
+  });
+});

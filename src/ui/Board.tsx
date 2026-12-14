@@ -3,7 +3,8 @@
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { DEEP_CODES, TREE_CODES, decode, prefixes, type Lang } from '../core/morse';
-import { CENTER, RING_R, edgePath, nodePos, viewHalf } from '../core/layout';
+import { CENTER, RING_R, cardLayout, edgePath, nodePos, viewHalf } from '../core/layout';
+import { settings } from '../core/store';
 
 export interface BoardProps {
   lang: Lang;
@@ -25,6 +26,8 @@ export interface BoardProps {
   powerUp?: boolean;
   /** Anzahl der Ringe: 4 = Buchstaben, 5 = mit Ziffern, 6 = mit Satzzeichen. Ohne Angabe gilt boardDepth. */
   depth?: number;
+  /** Form der Karte; ohne Angabe gilt die Einstellung */
+  shape?: 'ring' | 'card';
   class?: string;
 }
 
@@ -34,16 +37,49 @@ export interface BoardProps {
  */
 export const boardDepth = signal(4);
 
-const ALL_NODES = [...TREE_CODES, ...DEEP_CODES].map((code) => ({
-  code,
-  pos: nodePos(code),
-  d: edgePath(code),
-  dah: code.endsWith('-'),
-  depth: code.length,
-}));
+interface Node {
+  code: string;
+  pos: { x: number; y: number; angle: number };
+  d: string;
+  dah: boolean;
+  depth: number;
+}
 
-const BY_CODE = new Map(ALL_NODES.map((n) => [n.code, n]));
-const NODES_AT = [4, 5, 6].map((d) => ALL_NODES.filter((n) => n.depth <= d));
+interface Layout {
+  nodes: Node[];
+  byCode: Map<string, Node>;
+  /** Platz der Antenne */
+  root: { x: number; y: number };
+  box: [number, number, number, number];
+}
+
+const ALL_CODES = [...TREE_CODES, ...DEEP_CODES];
+const layouts = new Map<string, Layout>();
+
+/** Knoten, Leitungen und Ausschnitt für eine Kartenform und Ringzahl (einmal berechnet). */
+function layoutFor(shape: 'ring' | 'card', depth: number): Layout {
+  const key = `${shape}${depth}`;
+  let l = layouts.get(key);
+  if (l) return l;
+  const codes = ALL_CODES.filter((c) => c.length <= depth);
+  const card = shape === 'card' ? cardLayout(codes) : null;
+  const nodes = codes.map((code) => ({
+    code,
+    pos: card ? card.pos.get(code)! : nodePos(code),
+    d: card ? card.path.get(code)! : edgePath(code),
+    dah: code.endsWith('-'),
+    depth: code.length,
+  }));
+  const half = viewHalf(depth);
+  l = {
+    nodes,
+    byCode: new Map(nodes.map((n) => [n.code, n])),
+    root: { x: CENTER, y: card ? 0 : CENTER },
+    box: card ? card.box : [CENTER - half, CENTER - half, 2 * half, 2 * half],
+  };
+  layouts.set(key, l);
+  return l;
+}
 
 const LABEL = {
   de: { board: 'Morse-Baum', pick: 'Morse-Baum, Zeichen mit den Pfeiltasten wählen', antenna: 'Antenne', ok: 'richtig', bad: 'falsch' },
@@ -53,7 +89,7 @@ const LABEL = {
 type Dir = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 
 /** Nächster antippbarer Knoten in Pfeilrichtung: nah vor weit, seitlicher Versatz zählt doppelt. */
-function neighbour(from: string, dir: Dir, codes: string[]): string | null {
+function neighbour(from: string, dir: Dir, codes: string[], BY_CODE: Map<string, Node>): string | null {
   const a = BY_CODE.get(from);
   if (!a) return null;
   let best: string | null = null;
@@ -93,8 +129,9 @@ export function Board(props: BoardProps) {
   const { lang, sounding = null, cursor = null, hint = null, enabled = null, known = null, marks, onPick } = props;
   const lit = new Set(props.lit ?? []);
   const depth = Math.min(6, Math.max(4, props.depth ?? boardDepth.value));
-  const NODES = NODES_AT[depth - 4];
-  const half = viewHalf(depth);
+  const shape = props.shape ?? settings.value.map;
+  const card = shape === 'card';
+  const { nodes: NODES, byCode: BY_CODE, root, box } = layoutFor(shape, depth);
   // Was länger ist als die Karte tief (oder vom Weg der Zeichen abkommt): Die Marke bleibt am letzten Knoten stehen.
   let cursorAt = cursor ? cursor.slice(0, depth) : cursor;
   while (cursorAt && !BY_CODE.has(cursorAt)) cursorAt = cursorAt.slice(0, -1);
@@ -110,7 +147,7 @@ export function Board(props: BoardProps) {
     return () => window.clearTimeout(id);
   }, [power]);
 
-  const cursorNode = cursorAt === '' ? { pos: { x: CENTER, y: CENTER, angle: 0 }, dah: false } : cursorAt ? BY_CODE.get(cursorAt) : undefined;
+  const cursorNode = cursorAt === '' ? { pos: { ...root, angle: 0 }, dah: false } : cursorAt ? BY_CODE.get(cursorAt) : undefined;
 
   // Antippbare Knoten und die Leitungen, die zu ihnen führen.
   const tappable = useMemo(() => {
@@ -119,7 +156,7 @@ export function Board(props: BoardProps) {
       const ch = decode(n.code, lang);
       return !!ch && (!enabled || enabled.has(ch));
     }).map((n) => n.code);
-  }, [!onPick, enabled, lang, depth]);
+  }, [!onPick, enabled, lang, NODES]);
   const liveEdges = useMemo(() => {
     if (!enabled) return null;
     const out = new Set<string>();
@@ -128,7 +165,7 @@ export function Board(props: BoardProps) {
       if (ch && enabled.has(ch)) prefixes(n.code).forEach((c) => out.add(c));
     }
     return out;
-  }, [enabled, lang, depth]);
+  }, [enabled, lang, NODES]);
 
   // Die Karte ist ein einziger Tab-Halt; die Pfeiltasten wandern von Knoten zu Knoten.
   const [rover, setRover] = useState('');
@@ -137,7 +174,7 @@ export function Board(props: BoardProps) {
     let to: string | null = null;
     if (e.key === 'Home') to = tappable[0] ?? null;
     else if (e.key === 'End') to = tappable[tappable.length - 1] ?? null;
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') to = neighbour(from, e.key, tappable);
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') to = neighbour(from, e.key, tappable, BY_CODE);
     else return;
     e.preventDefault();
     if (!to) return;
@@ -148,8 +185,8 @@ export function Board(props: BoardProps) {
 
   return (
     <svg
-      class={`bd${power ? ' bd-pu' : ''}${sounding ? ' bd-live' : ''}${props.class ? ' ' + props.class : ''}`}
-      viewBox={`${CENTER - half} ${CENTER - half} ${2 * half} ${2 * half}`}
+      class={`bd${card ? ' bd-card' : ''}${power ? ' bd-pu' : ''}${sounding ? ' bd-live' : ''}${props.class ? ' ' + props.class : ''}`}
+      viewBox={box.join(' ')}
       role="group"
       aria-label={tappable.length > 1 ? t.pick : t.board}
     >
@@ -166,21 +203,26 @@ export function Board(props: BoardProps) {
         </radialGradient>
       </defs>
 
-      <circle class="bd-face" cx={CENTER} cy={CENTER} r={half - 0.5} />
-
-      {RING_R.slice(1, depth + 1).map((r) => (
-        <circle key={r} class="bd-ring" cx={CENTER} cy={CENTER} r={r} />
-      ))}
-      <g class="bd-nums" aria-hidden="true">
-        {RING_R.slice(1, depth + 1).map((r, i) => (
-          <g key={r} transform={`translate(${CENTER} ${CENTER + r})`}>
-            <circle class="bd-num-bg" r="6.5" />
-            <text class="bd-num" dy="2.9">
-              {i + 1}
-            </text>
+      {card ? (
+        <rect class="bd-face" x={box[0] + 0.5} y={box[1] + 0.5} width={box[2] - 1} height={box[3] - 1} rx="20" />
+      ) : (
+        <>
+          <circle class="bd-face" cx={CENTER} cy={CENTER} r={box[2] / 2 - 0.5} />
+          {RING_R.slice(1, depth + 1).map((r) => (
+            <circle key={r} class="bd-ring" cx={CENTER} cy={CENTER} r={r} />
+          ))}
+          <g class="bd-nums" aria-hidden="true">
+            {RING_R.slice(1, depth + 1).map((r, i) => (
+              <g key={r} transform={`translate(${CENTER} ${CENTER + r})`}>
+                <circle class="bd-num-bg" r="6.5" />
+                <text class="bd-num" dy="2.9">
+                  {i + 1}
+                </text>
+              </g>
+            ))}
           </g>
-        ))}
-      </g>
+        </>
+      )}
 
       <g aria-hidden="true">
         {NODES.map((n) => (
@@ -217,7 +259,7 @@ export function Board(props: BoardProps) {
         ))}
       </g>
 
-      <g class="bd-antenna" transform={`translate(${CENTER} ${CENTER})`} role="img" aria-label={t.antenna}>
+      <g class="bd-antenna" transform={`translate(${root.x} ${root.y})`} role="img" aria-label={t.antenna}>
         <circle class="bd-mast" r="11" />
         <path class="bd-mast-glyph" d="M0 6.5V-6M0 -0.5L-5 -6M0 -0.5L5 -6" />
       </g>

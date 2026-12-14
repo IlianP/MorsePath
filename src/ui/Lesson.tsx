@@ -203,6 +203,12 @@ const tr = strings({
     'Alle Wege beginnen an der Antenne in der Mitte. Erster Schritt: Punkt nach links, Strich nach rechts. Jeder weitere Schritt: Punkt nach oben, Strich nach unten.',
     'Every route starts at the antenna in the centre. First symbol: dot goes left, dash goes right. Each symbol after that: dot goes up, dash goes down.',
   ],
+  routeTextCard: [
+    'Alle Wege beginnen an der Antenne oben in der Mitte. Punkte laufen nach rechts los, Striche nach links. Rechts geht es mit jedem Punkt weiter nach rechts und mit jedem Strich nach unten, links gespiegelt.',
+    'Every route starts at the antenna at the top centre. Dots set off to the right, dashes to the left. On the right each dot goes further right and each dash goes down; the left side is mirrored.',
+  ],
+  whyECard: ['ein Punkt, also ein Schritt nach rechts', 'one dot, so one step to the right'],
+  whyTCard: ['ein Strich, also ein Schritt nach links', 'one dash, so one step to the left'],
   tapCh: ['Tippe {ch} an', 'Tap {ch}'],
   tapChWhy: ['{ch}: {why}', '{ch}: {why}'],
   whyE: ['ein Punkt, also ein Schritt nach links', 'one dot, so one step to the left'],
@@ -489,6 +495,9 @@ function useFocusWhen<T extends HTMLElement>(when: boolean) {
 const fx = (kind: Fx) => {
   if (settings.value.sounds) playFx(kind);
 };
+
+const whyE = () => tr(settings.value.map === 'card' ? 'whyECard' : 'whyE');
+const whyT = () => tr(settings.value.map === 'card' ? 'whyTCard' : 'whyT');
 
 const symName = (s: string) => (s === '-' ? tr('dah') : tr('dit'));
 
@@ -1496,14 +1505,14 @@ function InfoRoute({ lang, onDone }: { lang: Lang; onDone: () => void }) {
     player.play([tok(ch)], { keepLit: true });
     if (ch === want) {
       setGot([...got, ch]);
-      announce(tr('tapChWhy', { ch, why: ch === 'E' ? tr('whyE') : tr('whyT') }));
+      announce(tr('tapChWhy', { ch, why: ch === 'E' ? whyE() : whyT() }));
     }
   };
   const marks: Record<string, 'ok' | 'bad'> = {};
   got.forEach((c) => (marks[c] = 'ok'));
   return (
     <Frame
-      prompt={<InfoHead title={tr('routeTitle')} text={tr('routeText')} />}
+      prompt={<InfoHead title={tr('routeTitle')} text={tr(settings.value.map === 'card' ? 'routeTextCard' : 'routeText')} />}
       board={
         <Board
           lang={lang}
@@ -1517,8 +1526,8 @@ function InfoRoute({ lang, onDone }: { lang: Lang; onDone: () => void }) {
       }
     >
       <ul class="ls-tasks">
-        <Task done={got.includes('E')}>{got.includes('E') ? tr('tapChWhy', { ch: 'E', why: tr('whyE') }) : tr('tapCh', { ch: 'E' })}</Task>
-        <Task done={got.includes('T')}>{got.includes('T') ? tr('tapChWhy', { ch: 'T', why: tr('whyT') }) : tr('tapCh', { ch: 'T' })}</Task>
+        <Task done={got.includes('E')}>{got.includes('E') ? tr('tapChWhy', { ch: 'E', why: whyE() }) : tr('tapCh', { ch: 'E' })}</Task>
+        <Task done={got.includes('T')}>{got.includes('T') ? tr('tapChWhy', { ch: 'T', why: whyT() }) : tr('tapCh', { ch: 'T' })}</Task>
       </ul>
       <NextButton ready={!want} onClick={onDone} />
     </Frame>

@@ -52,6 +52,18 @@ const tr = strings({
     'You start at the antenna in the centre. For the first symbol a dot goes left and a dash goes right.',
   ],
   legNext: ['In jedem weiteren Schritt führt ein Punkt nach oben und ein Strich nach unten.', 'For every further symbol a dot goes up and a dash goes down.'],
+  legFirstCard: [
+    'Los geht es an der Antenne oben in der Mitte. Punkte laufen nach rechts los, Striche nach links.',
+    'You start at the antenna at the top centre. Dots set off to the right, dashes to the left.',
+  ],
+  legNextCard: [
+    'Rechts führt jeder weitere Punkt nach rechts und ein Strich nach unten. Links ist es gespiegelt: Strich nach links, Punkt nach unten.',
+    'On the right every further dot goes right and a dash goes down. The left side is mirrored: dash goes left, dot goes down.',
+  ],
+  legMirror: [
+    'Tauschst du Punkte und Striche, landest du beim Spiegelbild auf der anderen Seite: A liegt gegenüber von N, U gegenüber von G.',
+    'Swap dots and dashes and you land on the mirror image on the other side: A sits opposite N, U opposite G.',
+  ],
   legRing: [
     'Der Ring verrät, aus wie vielen Punkten und Strichen ein Buchstabe besteht. Häufige Buchstaben liegen innen.',
     'The ring tells you how many symbols a letter has. Common letters sit near the centre.',
@@ -67,7 +79,7 @@ const keyed = signal('');
 let poweredUp = false;
 
 /** Richtungspfeile für die Legende. */
-function Arrows({ dir }: { dir: 'lr' | 'ud' | 'ring' }) {
+function Arrows({ dir }: { dir: 'lr' | 'ud' | 'ring' | 'rd' | 'rl' }) {
   return (
     <svg class="ex-leg-svg" viewBox="0 0 40 24" aria-hidden="true" focusable="false">
       {dir === 'lr' && (
@@ -83,6 +95,20 @@ function Arrows({ dir }: { dir: 'lr' | 'ud' | 'ring' }) {
           <path class="ex-leg-dah" d="M27 4v16M23 16l4 4 4-4" />
         </>
       )}
+      {dir === 'rl' && (
+        <>
+          <path class="ex-leg-dah" d="M17 12H5M9 8l-4 4 4 4" />
+          <path class="ex-leg-dit" d="M23 12h12M31 8l4 4-4 4" />
+          <circle class="ex-leg-mast" cx="20" cy="12" r="2" />
+        </>
+      )}
+      {dir === 'rd' && (
+        <>
+          <path class="ex-leg-dit" d="M8 6h16M20 2l4 4-4 4" />
+          <path class="ex-leg-dah" d="M30 6v14M26 16l4 4 4-4" />
+          <circle class="ex-leg-mast" cx="6" cy="6" r="2" />
+        </>
+      )}
       {dir === 'ring' && (
         <>
           <circle class="ex-leg-ring" cx="20" cy="12" r="10" />
@@ -95,6 +121,7 @@ function Arrows({ dir }: { dir: 'lr' | 'ud' | 'ring' }) {
 }
 
 function Legend() {
+  const card = settings.value.map === 'card';
   return (
     <section class="ex-legend" aria-labelledby="ex-legend-title">
       <h2 class="ex-legend-title" id="ex-legend-title">
@@ -115,21 +142,21 @@ function Legend() {
         </li>
         <li class="ex-leg-item">
           <span class="ex-leg-fig">
-            <Arrows dir="lr" />
+            <Arrows dir={card ? 'rl' : 'lr'} />
           </span>
-          <span>{tr('legFirst')}</span>
+          <span>{tr(card ? 'legFirstCard' : 'legFirst')}</span>
         </li>
         <li class="ex-leg-item">
           <span class="ex-leg-fig">
-            <Arrows dir="ud" />
+            <Arrows dir={card ? 'rd' : 'ud'} />
           </span>
-          <span>{tr('legNext')}</span>
+          <span>{tr(card ? 'legNextCard' : 'legNext')}</span>
         </li>
         <li class="ex-leg-item">
           <span class="ex-leg-fig">
-            <Arrows dir="ring" />
+            <Arrows dir={card ? 'rl' : 'ring'} />
           </span>
-          <span>{tr('legRing')}</span>
+          <span>{tr(card ? 'legMirror' : 'legRing')}</span>
         </li>
       </ul>
     </section>

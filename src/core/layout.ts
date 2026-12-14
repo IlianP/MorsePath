@@ -67,3 +67,62 @@ export function edgePath(code: string): string {
   const sweep = child.angle > parent.angle ? 1 : 0;
   return `M${f(parent.x)} ${f(parent.y)}L${f(a.x)} ${f(a.y)}A${f(rm)} ${f(rm)} 0 0 ${sweep} ${f(b.x)} ${f(b.y)}L${f(child.x)} ${f(child.y)}`;
 }
+
+/* ---------- Karten-Layout (rechteckig, wie eine Platine) ---------- */
+
+/** Abstand zweier Knoten im Raster. */
+export const CELL = 46;
+
+export interface CardLayout {
+  pos: Map<string, Pos>;
+  path: Map<string, string>;
+  /** Sichtbarer Ausschnitt: x, y, Breite, Höhe */
+  box: [number, number, number, number];
+}
+
+/**
+ * Rechteckige Karte: Die Antenne sitzt oben in der Mitte, Punkte beginnen nach rechts, Striche nach links.
+ * Auf der rechten Hälfte führt jeder weitere Punkt nach rechts und jeder Strich nach unten, auf der linken
+ * Hälfte gespiegelt: Strich nach links, Punkt nach unten. Ein Ast nach unten rückt so weit hinunter, dass der
+ * Ast zur Seite Platz hat; dadurch kreuzt sich nichts, und Spiegelbilder (Punkt und Strich getauscht) liegen
+ * sich gegenüber.
+ */
+export function cardLayout(codes: string[]): CardLayout {
+  const has = new Set(codes);
+  const rows = new Map<string, number>();
+  /** Zeilen, die der Ast ab diesem Knoten belegt. */
+  const height = (code: string): number => {
+    if (!has.has(code)) return 0;
+    const hit = rows.get(code);
+    if (hit !== undefined) return hit;
+    const side = code[0];
+    const other = side === '.' ? '-' : '.';
+    const h = Math.max(1, height(code + side)) + height(code + other);
+    rows.set(code, h);
+    return h;
+  };
+  const pos = new Map<string, Pos>();
+  const path = new Map<string, string>();
+  let maxCol = 1;
+  let maxRow = 0;
+  const place = (code: string, col: number, row: number, from: { x: number; y: number }, across: boolean) => {
+    if (!has.has(code)) return;
+    const side = code[0];
+    const other = side === '.' ? '-' : '.';
+    const x = CENTER + (side === '.' ? 1 : -1) * col * CELL;
+    const y = row * CELL;
+    // Der Winkel dreht den Strich-Balken in Laufrichtung: quer liegend oder hochkant.
+    pos.set(code, { x, y, angle: across ? 90 : 0, r: 0 });
+    path.set(code, `M${f(from.x)} ${f(from.y)}L${f(x)} ${f(y)}`);
+    maxCol = Math.max(maxCol, col);
+    maxRow = Math.max(maxRow, row);
+    place(code + side, col + 1, row, { x, y }, true);
+    place(code + other, col, row + Math.max(1, height(code + side)), { x, y }, false);
+  };
+  const root = { x: CENTER, y: 0 };
+  place('.', 1, 0, root, true);
+  place('-', 1, 0, root, true);
+  const pad = 30;
+  const w = 2 * (maxCol * CELL + pad);
+  return { pos, path, box: [CENTER - w / 2, -pad - 14, w, maxRow * CELL + 2 * pad + 14] };
+}

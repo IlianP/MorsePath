@@ -18,6 +18,8 @@ Der Name ist ein kleines Rätsel: Im Schriftzug steht statt des S sein Morsezeic
 
 Erstes Zeichen: Punkt nach links, Strich nach rechts. Jedes weitere Zeichen: Punkt nach oben, Strich nach unten. Der Ring ist die Anzahl der Zeichen. Kreise sind Punkte, Balken sind Striche.
 
+In den Einstellungen lässt sich die Karte auf die rechteckige Form des Vorbilds umstellen ("Form der Karte": Ringe oder Rechteck). Dort gilt: Antenne oben in der Mitte, rechts geht ein Punkt nach rechts und ein Strich nach unten, die linke Hälfte ist gespiegelt.
+
 ## Entwicklung
 
 ```sh

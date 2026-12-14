@@ -22,6 +22,8 @@ export interface Settings {
   /** Tempo für das eigene Tasten (5–20) */
   keyWpm: number;
   keyMode: 'straight' | 'paddles';
+  /** Form der Karte: Ringe um die Antenne oder rechteckig wie eine Platine */
+  map: 'ring' | 'card';
   vibrate: boolean;
   /** Geräusche für richtig, falsch und geschafft */
   sounds: boolean;
@@ -80,6 +82,7 @@ export function defaultSettings(): Settings {
     effWpm: 7,
     keyWpm: 8,
     keyMode: 'straight',
+    map: 'ring',
     vibrate: false,
     sounds: true,
     mnemonics: true,
@@ -109,6 +112,7 @@ export function cleanSettings(raw: unknown): Settings {
     effWpm: Math.min(charWpm, Math.round(numIn(raw.effWpm, 3, 25, d.effWpm))),
     keyWpm: Math.round(numIn(raw.keyWpm, 5, 20, d.keyWpm)),
     keyMode: raw.keyMode === 'paddles' ? 'paddles' : 'straight',
+    map: raw.map === 'card' ? 'card' : 'ring',
     vibrate: raw.vibrate === true,
     sounds: raw.sounds !== false,
     mnemonics: raw.mnemonics !== false,

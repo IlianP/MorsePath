@@ -49,6 +49,13 @@ const tr = strings({
     'Heard: dot {dit} s, dash {dah} s. When keying, proportion is what counts: the limit adapts to your pace, and a tone clearly longer than your dots is a dash. After {gap} s of silence your character is done. Further left gives you more time.',
   ],
   aids: ['Hilfen', 'Aids'],
+  mapShape: ['Form der Karte', 'Map shape'],
+  mapRing: ['Ringe', 'Rings'],
+  mapCard: ['Rechteck', 'Card'],
+  mapHint: [
+    'Ringe: Antenne in der Mitte, jeder Ring ein Zeichen mehr. Rechteck: Antenne oben, Punkte nach rechts, Striche nach unten, die linke Hälfte gespiegelt.',
+    'Rings: antenna in the centre, one more symbol per ring. Card: antenna at the top, dots go right, dashes go down, the left half mirrored.',
+  ],
   sounds: ['Geräusche', 'Sound effects'],
   soundsHint: ['Ein kurzer Klang für richtig, falsch und eine geschaffte Lektion.', 'A short sound for right, wrong and a finished lesson.'],
   vibrate: ['Vibration', 'Vibration'],
@@ -178,6 +185,19 @@ function Body() {
             ]}
           />
         </div>
+        <div class="sh-set-row">
+          <span class="kt-fieldlabel">{tr('mapShape')}</span>
+          <Segmented
+            label={tr('mapShape')}
+            value={s.map}
+            onChange={(v) => setSetting('map', v)}
+            options={[
+              { value: 'ring', label: tr('mapRing') },
+              { value: 'card', label: tr('mapCard') },
+            ]}
+          />
+        </div>
+        <p class="kt-hint">{tr('mapHint')}</p>
       </section>
 
       <section class="sh-set-group">
